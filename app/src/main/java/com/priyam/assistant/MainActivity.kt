@@ -256,6 +256,7 @@ fun HudScreen() {
         ModelManagerSection()
         AutoReplySection()
         ImageStudioSection()
+        ImageGenSection()
         VideoStudioSection()
 
         MemorySection()
@@ -722,6 +723,124 @@ fun CodeStudioSection() {
                     modifier = Modifier.fillMaxWidth().height(260.dp)
                         .clip(RoundedCornerShape(12.dp)).background(Color.White))
             }
+        }
+        if (msg.isNotBlank()) Text(msg, color = Cyan, fontSize = 12.sp)
+    }
+}
+
+
+object ImagePromptGuard {
+    // Sirf ye hard stops hain; baaki sab styles/realistic fictional scenes allowed.
+    private val blocked = listOf(
+        "child nude", "minor nude", "baccha nude", "bachi nude", "underage",
+        "nude edit", "kapde hata", "clothes remove", "undress", "deepfake",
+        "fake photo of", "impersonate"
+    )
+    fun blockedReason(prompt: String): String? {
+        val p = prompt.lowercase()
+        return if (blocked.any { p.contains(it) })
+            "Sir, ye wala edit main nahi kar sakta — kisi asli insaan ki bina ijazat wali " +
+            "tasveer badalna galat hoga. Apni photo ya fictional scene bolo, wo bana dunga."
+        else null
+    }
+}
+
+@Composable
+fun ImageGenSection() {
+    val ctx = LocalContext.current
+    var prompt by remember { mutableStateOf("") }
+    var negative by remember { mutableStateOf("blurry, low quality, distorted") }
+    var style by remember { mutableStateOf("Realistic Photo") }
+    var size by remember { mutableStateOf("Square 512") }
+    var quality by remember { mutableStateOf("Balanced") }
+    var seed by remember { mutableStateOf("") }
+    var facePreserve by remember { mutableStateOf(true) }
+    var strength by remember { mutableStateOf(0.45f) }
+    var msg by remember { mutableStateOf("") }
+    var enhanced by remember { mutableStateOf("") }
+    SectionCard("AI Image Generation (Ultra Pack Module)") {
+        Text("Realistic photo, portrait, anime, poster, product, nature, architecture, " +
+            "logo, wallpaper — sab styles. Generation phone ke andar diffusion module se hogi " +
+            "(~2-4 GB module, Ultra Pack). Koi cloud nahi.", color = TextDim, fontSize = 12.sp)
+        Text("Sach ye hai sir: diffusion module abhi download list me ready nahi hai — " +
+            "uska runtime/model verify karke jodna baaki hai, isliye main fake image nahi dunga. " +
+            "Tab tak prompt taiyaar karo, photo edit upar wale Image Studio se karo.",
+            color = Amber, fontSize = 12.sp)
+        Text("Phone par realistic image slow banegi (quality par minutes lag sakte hain), " +
+            "phone garam hoga, charger lagakar use karna. Ek time par ek hi heavy model " +
+            "chalega — image banate time brain model unload ho jaayega. Default 512px rakha hai.",
+            color = TextDim, fontSize = 11.sp)
+        val styles = listOf("Realistic Photo", "Portrait", "Anime", "Poster", "Product",
+            "Nature", "Architecture", "Logo/Icon", "Wallpaper")
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            styles.chunked(3).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    row.forEach { st ->
+                        HudButton(st, Modifier.weight(1f),
+                            if (style == st) CyanDim else Color(0xFF334155)) { style = st }
+                    }
+                }
+            }
+        }
+        OutlinedTextField(value = prompt, onValueChange = { prompt = it },
+            label = { Text("Image prompt (Hinglish bhi chalega)") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = negative, onValueChange = { negative = it },
+            label = { Text("Negative prompt (kya nahi chahiye)") }, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Square 512", "Portrait", "Landscape").forEach { sz ->
+                HudButton(sz, Modifier.weight(1f),
+                    if (size == sz) CyanDim else Color(0xFF334155)) { size = sz }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Fast", "Balanced", "Quality").forEach { q ->
+                HudButton(q, Modifier.weight(1f),
+                    if (quality == q) CyanDim else Color(0xFF334155)) { quality = q }
+            }
+        }
+        OutlinedTextField(value = seed, onValueChange = { seed = it },
+            label = { Text("Seed (khaali = random)") }, modifier = Modifier.fillMaxWidth())
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = facePreserve, onCheckedChange = { facePreserve = it })
+            Spacer(Modifier.width(8.dp))
+            Text("Face Preserve (apni photo edit me chehra nahi badlega)", color = TextMain, fontSize = 13.sp)
+        }
+        Text("Edit strength: ${"%.2f".format(strength)}", color = TextDim, fontSize = 12.sp)
+        Slider(value = strength, onValueChange = { strength = it }, valueRange = 0.1f..0.9f)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HudButton("Prompt behtar banao", Modifier.weight(1f)) {
+                val guard = ImagePromptGuard.blockedReason(prompt)
+                if (guard != null) { msg = guard }
+                else if (LocalLLM.isReady(ctx) && prompt.isNotBlank()) {
+                    msg = "Prompt bana raha hoon sir..."
+                    LocalLLM.chat(ctx, "Is image prompt ko English me detail ke saath behtar banao, " +
+                        "style $style. Sirf prompt likho: $prompt") { out ->
+                        enhanced = out ?: ""
+                        msg = if (out != null) "Behtar prompt ready hai." else "Prompt nahi ban paya."
+                    }
+                } else {
+                    enhanced = "$prompt, $style style, highly detailed, sharp focus, " +
+                        "professional lighting, 8k quality"
+                    msg = "Template se prompt taiyaar hai sir. Model download ho to aur behtar banega."
+                }
+            }
+            HudButton("Image banao", Modifier.weight(1f), Green) {
+                val guard = ImagePromptGuard.blockedReason(prompt)
+                msg = guard ?: ("Sir, diffusion module abhi installed nahi hai, isliye image " +
+                    "abhi nahi banegi. Prompt save kar diya hai — module aate hi yehi prompt " +
+                    "chalega: style=$style, size=$size, quality=$quality" +
+                    (if (seed.isNotBlank()) ", seed=$seed" else "") + ".")
+                if (guard == null) {
+                    val history = Prefs.sp(ctx).getString("image_prompts", "") ?: ""
+                    Prefs.sp(ctx).edit().putString("image_prompts",
+                        (prompt + " | " + style + "\n" + history).take(4000)).apply()
+                    Prefs.audit(ctx, "Image Gen", "Prompt save ($style)", prompt.take(80))
+                }
+            }
+        }
+        if (enhanced.isNotBlank()) {
+            Text("Enhanced prompt:", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text(enhanced, color = TextMain, fontSize = 12.sp)
         }
         if (msg.isNotBlank()) Text(msg, color = Cyan, fontSize = 12.sp)
     }

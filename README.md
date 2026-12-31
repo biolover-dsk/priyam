@@ -78,6 +78,20 @@ Jo module Part 1 me nahi hai uska fake download button nahi hai.
   payment confirm, lock bypass, dusro ke account/data, illegal automation —
   wahan Priyam bolega wo ek step tum karo, baaki main karta hoon.
 
+## AI Image Generation (Ultra Pack module)
+Styles: Realistic Photo, Portrait, Anime, Poster, Product, Nature, Architecture,
+Logo/Icon, Wallpaper. Controls: prompt (Hinglish, local brain se enhance),
+negative prompt, size/aspect, Fast/Balanced/Quality, seed, Face Preserve
+(apni photo edit me chehra nahi badlega), edit strength, prompt history.
+**Honest status**: diffusion runtime/model module abhi verified route se jodna
+baaki hai (SD1.5/LCM/Turbo-class quantized ~2-4 GB module chahiye, sahi Android
+runtime ke saath). Isliye app fake image nahi deta aur cloud image API use nahi
+karta — UI + prompt system + local photo editing ready hai, generation module
+agla step hai. Phone par realistic generation slow hogi (minutes), garam hoga,
+charger recommended, 512px default, ek time par ek heavy model.
+Hard stops sirf: minors ki sexual images, bina ijazat kisi asli insaan ke
+intimate/deepfake edits, dhokhe ke liye impersonation. Baaki sab allowed hai.
+
 ## Honest limits (Part 1)
 - **Model inference engine (llama.cpp JNI) app ke andar hai** — model download
   hote hi chat/planning/style-reply phone par chalega. Ye build-verified hai,
