@@ -357,6 +357,36 @@ fun ModelManagerSection() {
             }
         }
         if (msg.isNotBlank()) Text(msg, color = Cyan, fontSize = 12.sp)
+        Text("ULTRA PACK (total ~10 GB tak phone storage, modular)", color = Cyan,
+            fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Text("Ek bada 10 GB model nahi hoga — phone me 8 GB RAM hai, wo fit hi nahi hoga. " +
+            "Isliye alag-alag modules hain, aur ek time par sirf EK heavy model RAM me chalega. " +
+            "Sizes estimates hain jab tak file verify na ho.", color = Amber, fontSize = 12.sp)
+        val modules = listOf(
+            Triple("Smart Brain 3B", "Chat, planning, smart reply — ~2.1 GB", "Part 1: download ready (upar)"),
+            Triple("Fast Brain 1.5B", "Quick/background reply, fallback — ~1.1 GB", "Part 1: download ready (upar)"),
+            Triple("Offline Hindi/English Speech", "Bina internet voice samajhna — ~0.5-1 GB (estimate)", "Part 2"),
+            Triple("Wake-word + Voice Assets", "Priyam/Shree sunna, local awaaz — chhota", "Part 1/2"),
+            Triple("Image Modules", "Background remove, enhance/upscale, baad me diffusion — ~2-4 GB (estimate)", "Part 2/3"),
+            Triple("Video/Caption Modules", "Auto captions, smart cuts — ~0.5-1 GB (estimate)", "Part 2/3"),
+            Triple("Local Memory + Documents", "Tumhari baatein/files ka index, phone me hi — use ke saath badhega", "Part 2"),
+            Triple("Experimental 7B Brain", "~4.5 GB storage. Bahut slow, garam, dusri apps band karni padengi, background me kill ho sakta hai. Default nahi hai.", "Future optional")
+        )
+        modules.forEach { (name, purpose, status) ->
+            Column(modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                .background(Bg).padding(10.dp)) {
+                Row {
+                    Text(name, color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f))
+                    Text(status, color = if (status.startsWith("Part 1")) Green else TextDim, fontSize = 11.sp)
+                }
+                Text(purpose, color = TextDim, fontSize = 11.sp)
+            }
+        }
+        Text("App total storage: ${ModelManager.fmt(ModelManager.appStorageBytes(ctx))} • " +
+            "Phone free: ${ModelManager.fmt(ModelManager.freeSpaceBytes(ctx))} • " +
+            "Ek time par sirf ek heavy model RAM me chalega (kill switch/idle par unload).",
+            color = TextDim, fontSize = 12.sp)
         Text("Note: Smart 3B default hai (tumhari choice). Context 2048-4096 rakha jaayega taaki RAM/heat control me rahe; kill switch/idle par model unload hoga. Lambe use par phone garam/throttle ho sakta hai — tab 1.5B fallback use karo. Background auto-reply model ko permanently loaded nahi rakhega.",
             color = TextDim, fontSize = 11.sp)
     }

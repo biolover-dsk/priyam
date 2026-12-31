@@ -41,6 +41,22 @@ sab official Android permissions hain jo user khud allow karta hai.
 - **Video Studio (local)**: video info, frame photo save, seconds me trim karke
   Movies/Priyam me save.
 
+## Ultra Pack (~10 GB tak, modular — ek 10 GB model NAHI)
+Phone me 50 GB free hai, lekin RAM 8 GB hai. Ek ~10 GB LLM (14B class) RAM me fit
+nahi hoga — Android use kill kar dega, phone garam/thrash hoga, demo fail hoga.
+Storage aur RAM alag cheezein hain. Isliye design modular hai, ek time par sirf
+EK heavy model RAM me, kill switch/idle par unload:
+- Smart Brain 3B ~2.1 GB (Part 1 download ready, default)
+- Fast Brain 1.5B ~1.1 GB (Part 1 download ready, fallback)
+- Offline Hindi/English speech ~0.5-1 GB estimate (Part 2)
+- Wake-word + voice assets, chhota (Part 1/2)
+- Image modules (bg remove, enhance, baad me diffusion) ~2-4 GB estimate (Part 2/3)
+- Video/caption modules ~0.5-1 GB estimate (Part 2/3)
+- Local memory/document index (Part 2, use ke saath badhega)
+- Experimental 7B ~4.5 GB: future optional, bahut slow/garam, default nahi.
+App ke Model Manager me har module ka card, size, status dikhta hai.
+Jo module Part 1 me nahi hai uska fake download button nahi hai.
+
 ## Honest limits (Part 1)
 - **Model inference engine (llama.cpp JNI) Part 2 me judega.** Part 1 me model
   download/import/storage ready hai; chat/planning ke liye app sach bolta hai ki

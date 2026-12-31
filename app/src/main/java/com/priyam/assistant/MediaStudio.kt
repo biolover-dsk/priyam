@@ -67,7 +67,7 @@ object MediaStudio {
         return out
     }
 
-    fun saveImage(ctx: Context, bmp: Bitmap): String? = try {
+    fun saveImage(ctx: Context, bmp: Bitmap): String? { return try {
         val name = "Priyam_${System.currentTimeMillis()}.jpg"
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name)
@@ -80,7 +80,7 @@ object MediaStudio {
         ctx.contentResolver.openOutputStream(uri)?.use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
         Prefs.audit(ctx, "Image Studio", "Save photo", name)
         name
-    } catch (e: Exception) { null }
+    } catch (e: Exception) { null } }
 
     data class VideoInfo(val durationSec: Long, val width: Int, val height: Int, val frame: Bitmap?)
 
@@ -131,11 +131,11 @@ object MediaStudio {
                 info.presentationTimeUs = pts - firstPts
                 info.flags = if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0)
                     MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
-                trackMap[track]?.let { muxer.writeSampleData(it, buffer, info) }
+                val m = muxer; trackMap[track]?.let { m?.writeSampleData(it, buffer, info) }
                 extractor.advance()
             }
-            muxer.stop(); muxer.release(); muxer = null
-            extractor.release(); extractor = null
+            muxer?.stop(); muxer?.release(); muxer = null
+            extractor?.release(); extractor = null
 
             // Gallery (Movies/Priyam) me copy
             val name = "Priyam_trim_${System.currentTimeMillis()}.mp4"
