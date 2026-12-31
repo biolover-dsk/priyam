@@ -258,6 +258,9 @@ fun HudScreen() {
         ImageStudioSection()
         VideoStudioSection()
 
+        MemorySection()
+        CodeStudioSection()
+
         // ---------- Security Demo ----------
         SectionCard("Security Demo — Pehle Risk, Phir Fix (College)") {
             Text("RISK: Accessibility permission milte hi ek app har app ki screen padh sakta hai, " +
@@ -273,14 +276,23 @@ fun HudScreen() {
                 "6) Least privilege — har permission alag, kabhi bhi revoke kar sakte ho\n" +
                 "7) 100% on-device — data phone se bahar nahi, koi cloud nahi",
                 color = TextMain, fontSize = 13.sp)
-            var confirmOn by remember { mutableStateOf(Prefs.confirmSensitive) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Switch(checked = confirmOn, onCheckedChange = {
-                    confirmOn = it; Prefs.confirmSensitive = it
-                })
-                Spacer(Modifier.width(8.dp))
-                Text("Sensitive actions par confirmation (recommended ON)", color = TextMain, fontSize = 13.sp)
+            var confirmMode by remember { mutableStateOf(Prefs.confirmMode) }
+            Text("Confirmation setting (owner ke haath me):", color = TextMain, fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold)
+            listOf(0 to "Har baar poochho", 1 to "Sirf bade kaam par poochho (default)",
+                   2 to "Kabhi mat poochho").forEach { (mode, label) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    RadioButton(selected = confirmMode == mode, onClick = {
+                        confirmMode = mode; Prefs.confirmMode = mode
+                        Prefs.audit(ctx, "UI", "Confirm mode", label)
+                    })
+                    Text(label, color = TextMain, fontSize = 13.sp)
+                }
             }
+            if (confirmMode == 2) Text(
+                "Warning: ab message/call bina poochhe hoga. OTP/PIN/payment phir bhi hamesha rukega — " +
+                "wo phone security hai. Kill switch aur audit log phir bhi chalega.",
+                color = Red, fontSize = 12.sp)
         }
 
         // ---------- Audit log + storage ----------
@@ -562,5 +574,155 @@ fun VideoStudioSection() {
         if (msg.isNotBlank()) Text(msg, color = Cyan, fontSize = 12.sp)
         Text("Advanced video edit (effects, captions, AI cuts) Part 2/3 me aayega.",
             color = TextDim, fontSize = 11.sp)
+    }
+}
+
+
+@Composable
+fun MemorySection() {
+    val ctx = LocalContext.current
+    var learning by remember { mutableStateOf(Prefs.learningOn) }
+    var privateMode by remember { mutableStateOf(Prefs.privateMode) }
+    var newFact by remember { mutableStateOf("") }
+    var msg by remember { mutableStateOf("") }
+    @Suppress("UNUSED_EXPRESSION") AppState.auditVersion.value
+    SectionCard("Learning / Memory (Phone Storage)") {
+        Text("Priyam baaton se seekhta hai: \"yaad rakho...\" bolo to save, \"bhool jao...\" to delete. " +
+            "Model ke weights phone par retrain nahi hote (heavy hai) — learning instant memory + " +
+            "retrieval se hoti hai, isliye turant yaad aata hai aur kabhi bhi delete kar sakte ho.",
+            color = TextDim, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = learning, onCheckedChange = { learning = it; Prefs.learningOn = it })
+            Spacer(Modifier.width(8.dp)); Text("Learning ON", color = TextMain, fontSize = 13.sp)
+            Spacer(Modifier.width(16.dp))
+            Switch(checked = privateMode, onCheckedChange = { privateMode = it; Prefs.privateMode = it })
+            Spacer(Modifier.width(8.dp)); Text("Private mode", color = TextMain, fontSize = 13.sp)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value = newFact, onValueChange = { newFact = it },
+                label = { Text("Yaad rakhne wali baat") }, modifier = Modifier.weight(1f))
+            HudButton("Yaad rakho") {
+                if (newFact.isNotBlank()) {
+                    MemoryStore.add(ctx, "fact", newFact); newFact = ""; msg = "Yaad rakh liya sir."
+                }
+            }
+        }
+        val items = MemoryStore.all(ctx)
+        if (items.isEmpty()) Text("Abhi koi memory nahi hai.", color = TextDim, fontSize = 12.sp)
+        items.take(15).forEach { item ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("[${item.type}] ${item.text}", color = TextMain, fontSize = 12.sp,
+                    modifier = Modifier.weight(1f))
+                HudButton("Delete", color = Red) { MemoryStore.delete(ctx, item.id) }
+            }
+        }
+        val routines = MemoryStore.routines(ctx)
+        if (routines.isNotEmpty()) {
+            Text("Routines:", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            routines.forEach { (name, steps) ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("$name: $steps", color = TextDim, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    HudButton("Chalao") { CommandEngine.handle(ctx, steps) }
+                    Spacer(Modifier.width(6.dp))
+                    HudButton("Delete", color = Red) { MemoryStore.deleteRoutine(ctx, name) }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HudButton("Export JSONL", Modifier.weight(1f)) {
+                val name = MemoryStore.exportJsonl(ctx)
+                msg = if (name != null) "Export ho gaya: Downloads/Priyam/$name" else "Export fail."
+            }
+            HudButton("Sab memory delete", Modifier.weight(1f), Red) {
+                MemoryStore.clearAll(ctx); msg = "Saari memory delete ho gayi sir."
+            }
+        }
+        if (msg.isNotBlank()) Text(msg, color = Cyan, fontSize = 12.sp)
+    }
+}
+
+@Composable
+fun CodeStudioSection() {
+    val ctx = LocalContext.current
+    var language by remember { mutableStateOf("Python") }
+    var task by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf(Prefs.sp(ctx).getString("last_code", "") ?: "") }
+    var msg by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var showPreview by remember { mutableStateOf(false) }
+    SectionCard("Code Studio (On-Device Coding)") {
+        Text("Model downloaded ho to code phone par hi banega. Bina model ke templates milenge — " +
+            "fake code nahi dunga. Java/Kotlin/Python compile phone par nahi hota; code save/share " +
+            "karke PC/Android Studio me chalao. HTML preview yahi chalega.",
+            color = TextDim, fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Python", "Kotlin", "Java", "HTML", "JavaScript").forEach { lang ->
+                HudButton(lang, color = if (language == lang) CyanDim else Color(0xFF334155)) {
+                    language = lang
+                }
+            }
+        }
+        OutlinedTextField(value = task, onValueChange = { task = it },
+            label = { Text("Kya code chahiye? e.g. calculator program") },
+            modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HudButton(if (busy) "Ban raha hai..." else "Code banao", Modifier.weight(1f)) {
+                if (!busy) {
+                    if (LocalLLM.isReady(ctx)) {
+                        busy = true
+                        LocalLLM.generateCode(ctx, language, task.ifBlank { "hello world program" }) { out ->
+                            busy = false
+                            if (out != null) { code = out; msg = "Code ban gaya sir." }
+                            else msg = "Code nahi ban paya, phir try karo."
+                        }
+                    } else {
+                        code = CodeStudio.templates[language] ?: ""
+                        msg = "Model nahi hai sir, isliye $language template diya hai. Smart model download karo to koi bhi code bana dunga."
+                    }
+                }
+            }
+            HudButton("Template", Modifier.weight(1f), Color(0xFF334155)) {
+                code = CodeStudio.templates[language] ?: ""
+            }
+        }
+        OutlinedTextField(value = code, onValueChange = { code = it },
+            label = { Text("Code") }, modifier = Modifier.fillMaxWidth().height(200.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HudButton("Save karo", Modifier.weight(1f), Green) {
+                val saved = CodeStudio.saveCode(ctx, language, code)
+                msg = if (saved != null) "Save ho gaya: $saved" else "Save fail."
+            }
+            HudButton("Share karo", Modifier.weight(1f)) {
+                val intent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"; putExtra(Intent.EXTRA_TEXT, code)
+                }
+                ctx.startActivity(Intent.createChooser(intent, "Code share karo")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+            HudButton("Samjhao", Modifier.weight(1f)) {
+                if (LocalLLM.isReady(ctx) && code.isNotBlank()) {
+                    busy = true
+                    LocalLLM.explainCode(ctx, code) { out ->
+                        busy = false; msg = out ?: "Samjha nahi paya sir."
+                    }
+                } else msg = "Samjhane ke liye model chahiye sir."
+            }
+        }
+        if (language == "HTML" && code.isNotBlank()) {
+            HudButton(if (showPreview) "Preview band karo" else "HTML Preview chalao",
+                Modifier.fillMaxWidth()) { showPreview = !showPreview }
+            if (showPreview) {
+                androidx.compose.ui.viewinterop.AndroidView(
+                    factory = { c ->
+                        android.webkit.WebView(c).apply {
+                            settings.javaScriptEnabled = true
+                            loadDataWithBaseURL(null, code, "text/html", "utf-8", null)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth().height(260.dp)
+                        .clip(RoundedCornerShape(12.dp)).background(Color.White))
+            }
+        }
+        if (msg.isNotBlank()) Text(msg, color = Cyan, fontSize = 12.sp)
     }
 }

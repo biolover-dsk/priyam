@@ -57,6 +57,27 @@ EK heavy model RAM me, kill switch/idle par unload:
 App ke Model Manager me har module ka card, size, status dikhta hai.
 Jo module Part 1 me nahi hai uska fake download button nahi hai.
 
+## Learning + Coding + Freedom
+- **Learning (phone storage)**: "Priyam, yaad rakho mera college ..." bolo to save,
+  "bhool jao ..." to delete, "kya yaad hai" to sunayega. Galti sudharo
+  ("galat, sahi ye hai...") to correction yaad rehta hai. Approved auto-replies
+  style examples bante hain. Routines: "routine banao subah: torch on karo aur
+  phir WhatsApp kholo" → "subah chalao". Memory screen me view/edit/delete/export
+  (JSONL, future PC fine-tuning ke liye). Learning ON/OFF + Private mode hai.
+  Sach ye hai: model ke weights phone par retrain nahi hote (bahut heavy hai,
+  model kharab ho sakta hai) — learning instant memory + retrieval hai, isliye
+  turant seekhta hai, delete kar sakte ho, viva me explain karna easy hai.
+- **Code Studio**: language chuno, bolo/likho kya code chahiye, on-device model
+  code banayega; bina model ke templates (fake output nahi). Save
+  (Downloads/Priyam/Code), share, code samjhao, HTML live preview.
+  Java/Kotlin/Python compile phone par nahi hota — PC/Android Studio me chalao.
+- **Freedom**: Priyam "policy" wala mana nahi karta. Normal task/chat/coding/
+  learning me poori madad, samajh na aaye to chhota sawal. Confirmation setting
+  owner ke haath me: har baar / sirf bade kaam par (default) / kabhi mat poochho.
+  Hard stops sirf phone-security wale hain: OTP/PIN/password auto-entry,
+  payment confirm, lock bypass, dusro ke account/data, illegal automation —
+  wahan Priyam bolega wo ek step tum karo, baaki main karta hoon.
+
 ## Honest limits (Part 1)
 - **Model inference engine (llama.cpp JNI) app ke andar hai** — model download
   hote hi chat/planning/style-reply phone par chalega. Ye build-verified hai,

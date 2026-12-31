@@ -110,6 +110,7 @@ class PriyamNotificationListener : NotificationListenerService() {
             val action = findReplyAction(sbn.notification) ?: continue
             val ok = sendReply(action, reply)
             Prefs.audit(this, "Draft confirm -> $sender", reply, if (ok) "sent" else "failed")
+            if (ok) MemoryStore.add(this, "style", "Reply style example: $reply")
             return ok
         }
         Prefs.audit(this, "Draft confirm -> $sender", reply, "notification nahi mili")

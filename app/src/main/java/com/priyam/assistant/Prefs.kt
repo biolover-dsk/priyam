@@ -17,9 +17,18 @@ object Prefs {
         get() = _ctx?.let { sp(it).getBoolean("kill_switch", false) } ?: false
         set(v) { _ctx?.let { sp(it).edit().putBoolean("kill_switch", v).apply() }; AppState.kill.value = v }
 
-    var confirmSensitive: Boolean
-        get() = _ctx?.let { sp(it).getBoolean("confirm_sensitive", true) } ?: true
-        set(v) { _ctx?.let { sp(it).edit().putBoolean("confirm_sensitive", v).apply() } }
+    // Confirmation mode owner ke haath me: 0=har baar poochho, 1=sirf bade kaam par (default), 2=kabhi mat poochho
+    var confirmMode: Int
+        get() = _ctx?.let { sp(it).getInt("confirm_mode", 1) } ?: 1
+        set(v) { _ctx?.let { sp(it).edit().putInt("confirm_mode", v).apply() } }
+    val confirmSensitive: Boolean get() = confirmMode != 2
+
+    var learningOn: Boolean
+        get() = _ctx?.let { sp(it).getBoolean("learning_on", true) } ?: true
+        set(v) { _ctx?.let { sp(it).edit().putBoolean("learning_on", v).apply() } }
+    var privateMode: Boolean
+        get() = _ctx?.let { sp(it).getBoolean("private_mode", false) } ?: false
+        set(v) { _ctx?.let { sp(it).edit().putBoolean("private_mode", v).apply() } }
 
     // Auto-reply (OFF by default, default-deny allowlist)
     var autoReplyOn: Boolean

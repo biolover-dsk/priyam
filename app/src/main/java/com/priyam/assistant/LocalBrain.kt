@@ -104,7 +104,7 @@ object CommandEngine {
         // ---- Blocked: OTP/PIN/payment ----
         if (Safety.isBlockedText(c) && (c.contains("daal") || c.contains("type") || c.contains("bata") ||
                 c.contains("click") || c.contains("enter") || c.contains("pay"))) {
-            say(ctx, command, "BLOCKED", "Sir, OTP, PIN ya payment wala kaam main kabhi auto nahi karta. Ye security rule hai, aap khud karo.")
+            say(ctx, command, "BLOCKED", "Sir, ye ek step phone ki security rok deti hai — OTP/PIN/payment aap khud daalo, baaki saara kaam main kar dunga.")
             done(); return
         }
 
@@ -117,6 +117,89 @@ object CommandEngine {
         if (c.contains("chalu") || c.contains("resume") || c.contains("start ho")) {
             Prefs.killSwitch = false
             say(ctx, command, "RESUME", "Ji sir, main wapas ready hoon."); done(); return
+        }
+
+        // ---- LEARNING: yaad rakho / bhool jao / correction / routine / code ----
+        if (c.contains("yaad rakho") || c.startsWith("yaad kar")) {
+            val fact = command.replace(Regex("(?i).*yaad (rakho|kar lo|kar)\s*(ki)?\s*"), "").trim()
+            val saved = MemoryStore.add(ctx, "fact", fact)
+            say(ctx, command, "LEARN",
+                when {
+                    Prefs.privateMode -> "Sir, private mode on hai, isliye yaad nahi rakha."
+                    !Prefs.learningOn -> "Sir, learning off hai. App me on karo to yaad rakhunga."
+                    saved != null -> "Yaad rakh liya sir: $fact"
+                    else -> "Sir, ye pehle se yaad hai."
+                })
+            done(); return
+        }
+        if (c.contains("bhool jao") || c.contains("bhul jao")) {
+            val q = command.replace(Regex("(?i).*bhool jao\s*|.*bhul jao\s*"), "").trim()
+            val n = if (q.isBlank()) 0 else MemoryStore.forgetMatching(ctx, q)
+            say(ctx, command, "FORGET", if (n > 0) "Bhool gaya sir, $n baat delete kar di."
+                else "Sir, aisi koi yaad mili nahi.")
+            done(); return
+        }
+        if (c.startsWith("galat") || c.contains("sahi ye hai") || c.contains("correction")) {
+            val fact = command.replace(Regex("(?i)^galat[, ]*|sahi ye hai\s*"), "").trim()
+            MemoryStore.add(ctx, "correction", fact)
+            say(ctx, command, "CORRECTION", "Samajh gaya sir, sahi baat yaad rakh li: $fact")
+            done(); return
+        }
+        if (c.contains("kya yaad hai") || c.contains("meri yaadein") || c.contains("kya kya yaad")) {
+            val items = MemoryStore.all(ctx).take(8)
+            say(ctx, command, "RECALL",
+                if (items.isEmpty()) "Sir, abhi kuch yaad nahi rakha. Bolo: yaad rakho..."
+                else "Sir, mujhe yaad hai: " + items.joinToString(". ") { it.text })
+            done(); return
+        }
+        if (c.contains("routine banao") || c.contains("routine save")) {
+            // Format: routine banao <naam>: <step1> aur phir <step2>
+            val body = command.replace(Regex("(?i).*routine (banao|save karo|save)\s*"), "")
+            val name = body.substringBefore(":").trim()
+            val steps = body.substringAfter(":", "").trim()
+            if (name.isNotBlank() && steps.isNotBlank()) {
+                MemoryStore.saveRoutine(ctx, name, steps)
+                say(ctx, command, "ROUTINE SAVE", "Routine '$name' save ho gaya sir. Bolna: $name chalao.")
+            } else say(ctx, command, "ROUTINE SAVE",
+                "Sir, aise bolo: routine banao subah: torch on karo aur phir WhatsApp kholo")
+            done(); return
+        }
+        // Routine trigger: "<naam> chalao"
+        val routineHit = MemoryStore.routines(ctx).entries.firstOrNull { (name, _) ->
+            c == name || c == "$name chalao" || c == "$name start karo" || c == "routine $name"
+        }
+        if (routineHit != null) {
+            say(ctx, command, "ROUTINE RUN", "Ji sir, '${routineHit.key}' routine chala raha hoon.")
+            handle(ctx, routineHit.value)
+            done(); return
+        }
+        if (c.contains("code banao") || c.contains("code likho") || c.contains("program banao")) {
+            val task = command.replace(Regex("(?i).*?(code banao|code likho|program banao)\s*"), "").trim()
+            val lang = when {
+                c.contains("python") -> "Python"; c.contains("kotlin") -> "Kotlin"
+                c.contains("java") -> "Java"; c.contains("html") -> "HTML"
+                c.contains("javascript") || c.contains(" js") -> "JavaScript"
+                else -> "Python"
+            }
+            if (LocalLLM.isReady(ctx)) {
+                Speaker.speak(ctx, "Ji sir, $lang code bana raha hoon.")
+                LocalLLM.generateCode(ctx, lang, task.ifBlank { command }) { code ->
+                    if (code == null) say(ctx, command, "CODE", "Sir, code nahi ban paya, phir try karo.")
+                    else {
+                        val saved = CodeStudio.saveCode(ctx, lang, code)
+                        say(ctx, command, "CODE $lang",
+                            "Code ban gaya sir" + (saved?.let { ", save kar diya: $it. App ke Code Studio me dekho." } ?: "."))
+                        Prefs.sp(ctx).edit().putString("last_code", code).apply()
+                    }
+                    done()
+                }
+            } else {
+                say(ctx, command, "CODE",
+                    "Sir, code ke liye pehle Model Manager se Smart model download karo. " +
+                    "Tab tak app ke Code Studio me ready templates milenge.")
+                done()
+            }
+            return
         }
 
         // ---- Time / date / battery ----

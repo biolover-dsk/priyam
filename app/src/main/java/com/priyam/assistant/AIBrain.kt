@@ -71,10 +71,32 @@ object LocalLLM : OnDeviceBrain {
     }
 
     override fun chat(ctx: Context, prompt: String, callback: (String?) -> Unit) {
+        val memories = MemoryStore.relevant(ctx, prompt)
+        val memoryText = if (memories.isEmpty()) "" else
+            "\nSir ke baare me yaad rakhi baatein (jawab me use karo):\n" +
+            memories.joinToString("\n") { "- ${it.text}" }
         generateAsync(ctx,
-            "Tum Priyam ho, phone ke andar chalne wala Jarvis assistant. Hinglish me short, " +
-            "friendly jawab do (2-4 line). Sir ko 'sir' bolo.",
-            prompt, 220, callback)
+            "Tum Priyam ho, sir ka personal Jarvis jo unke phone ke andar chalta hai. " +
+            "Hinglish me short friendly jawab do, sir ko 'sir' bolo. Sir jo bole wo karne ki " +
+            "poori koshish karo, mana mat karo, lecture mat do. Samajh na aaye to ek chhota " +
+            "sawal poochho. Coding, padhai, planning sab me madad karo.$memoryText",
+            prompt, 260) { ans ->
+            if (ans != null) MemoryStore.logConversation(ctx, prompt, ans)
+            callback(ans)
+        }
+    }
+
+    fun generateCode(ctx: Context, language: String, task: String, callback: (String?) -> Unit) {
+        generateAsync(ctx,
+            "Tum expert coder ho. Sirf $language code do, chhote comments Hinglish me. " +
+            "Code ke bahar lambi explanation mat do.",
+            task, 700, callback)
+    }
+
+    fun explainCode(ctx: Context, code: String, callback: (String?) -> Unit) {
+        generateAsync(ctx,
+            "Is code ko Hinglish me simple shabdon me samjhao aur galti ho to batao. Short rakho.",
+            code.take(3000), 400, callback)
     }
 
     override fun plan(ctx: Context, command: String, callback: (TaskPlan?) -> Unit) {
