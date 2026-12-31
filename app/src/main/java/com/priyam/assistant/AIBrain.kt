@@ -1,117 +1,110 @@
 package com.priyam.assistant
 
-import okhttp3.*
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.RequestBody.Companion.toRequestBody
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.IOException
-import java.util.concurrent.TimeUnit
+import android.content.Context
+import java.io.File
 
 /**
- * ==========================================================
- *  YE WOHI JAGAH HAI JAHA AAPKA APNA AI "CONNECT" HOGA.
- * ==========================================================
+ * ON-DEVICE BRAIN interface — koi cloud nahi, koi API key nahi, koi credit nahi.
+ * Model phone ke apne storage me rehta hai (ModelManager se download/import).
  *
- * Interface simple hai: user ne kuch bola (String) -> isse ek
- * TaskPlan (steps ki list) banani hai jo TaskExecutor chala sake.
- *
- * Abhi iske andar ek basic Gemini-based implementation di hai
- * taaki project turant chale aur demo ban sake.
- *
- * Jab aap apna advance AI jodoge, bas ye interface implement
- * karna - baaki poora system (hands, voice, executor) bina
- * kisi badlaav ke chalega.
+ * Part 1 status (honest): model download/import/storage manager ready hai,
+ * lekin native inference engine (llama.cpp JNI) Part 2 me judega. Tab tak
+ * phone tasks fast local intent engine (LocalBrain) se chalte hain aur
+ * chat/planning ke liye model-ready hone ka sach bola jaata hai — fake reply nahi.
  */
-interface AIBrain {
-    fun think(userCommand: String, callback: (TaskPlan?) -> Unit)
+interface OnDeviceBrain {
+    fun isReady(ctx: Context): Boolean
+    fun chat(ctx: Context, prompt: String, callback: (String?) -> Unit)
+    fun plan(ctx: Context, command: String, callback: (TaskPlan?) -> Unit)
 }
 
-/**
- * Starter brain: Gemini API ko bolta hai "mujhe iss command ke
- * liye steps JSON me de do", aur jawab ko TaskPlan me convert karta hai.
- */
-class GeminiBrain(private val apiKey: String) : AIBrain {
+object LocalLLM : OnDeviceBrain {
+    override fun isReady(ctx: Context): Boolean = ModelManager.activeModelFile(ctx) != null &&
+        ModelManager.inferenceEngineAvailable
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .build()
+    override fun chat(ctx: Context, prompt: String, callback: (String?) -> Unit) {
+        // Part 2: llama.cpp JNI yaha model file se generate karega.
+        callback(null)
+    }
 
-    private val systemPrompt = """
-        Tum Priyam ho, ek Android phone assistant ka "planner".
-        User jo bhi Hinglish/English me command de, usko in steps me todo:
-        OPEN_APP(package), CLICK_TEXT(text), TYPE_TEXT(field_hint,value),
-        SCROLL(up/down), BACK, HOME, SPEAK(text), WAIT(ms).
+    override fun plan(ctx: Context, command: String, callback: (TaskPlan?) -> Unit) {
+        callback(null)
+    }
+}
 
-        SIRF is JSON format me jawab do, kuch aur mat likho:
-        {
-          "steps": [
-            {"action":"OPEN_APP","target":"com.whatsapp","stepDescription":"WhatsApp khol raha hoon"},
-            {"action":"CLICK_TEXT","target":"Riya","stepDescription":"Riya ka chat khol raha hoon"},
-            {"action":"TYPE_TEXT","target":"Message","value":"10 min me aa raha hoon"},
-            {"action":"CLICK_TEXT","target":"Send"}
-          ]
+data class ModelOption(
+    val id: String, val title: String, val fileName: String,
+    val url: String, val approxBytes: Long, val note: String
+)
+
+object ModelCatalog {
+    // Official Qwen Hugging Face repos se verified file names/sizes (2026-12-31 check).
+    val options = listOf(
+        ModelOption(
+            id = "qwen25-15b", title = "Qwen2.5 1.5B (Fast, recommended)",
+            fileName = "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+            url = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+            approxBytes = 1_120_000_000L,
+            note = "~1.1 GB storage, ~1.2 GB RAM. Redmi Note 14 Pro par fast chalega."
+        ),
+        ModelOption(
+            id = "qwen25-3b", title = "Qwen2.5 3B (Smarter, slower)",
+            fileName = "qwen2.5-3b-instruct-q4_k_m.gguf",
+            url = "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
+            approxBytes = 2_104_932_768L,
+            note = "~2.1 GB storage, ~2.9 GB RAM. Zyada smart, lekin slow + phone garam ho sakta hai."
+        )
+    )
+}
+
+object ModelManager {
+    /** Part 2 me llama.cpp JNI judne par true hoga. */
+    const val inferenceEngineAvailable = false
+
+    fun modelsDir(ctx: Context): File = File(ctx.filesDir, "models").apply { mkdirs() }
+
+    fun activeModelFile(ctx: Context): File? {
+        val name = Prefs.sp(ctx).getString("active_model", null) ?: return null
+        val f = File(modelsDir(ctx), name)
+        return if (f.exists() && f.length() > 10_000_000) f else null
+    }
+
+    fun installedModels(ctx: Context): List<File> =
+        modelsDir(ctx).listFiles()?.filter { it.name.endsWith(".gguf") }?.sortedBy { it.name } ?: emptyList()
+
+    fun setActive(ctx: Context, fileName: String) {
+        Prefs.sp(ctx).edit().putString("active_model", fileName).apply()
+    }
+
+    fun deleteModel(ctx: Context, file: File): Boolean {
+        val ok = file.delete()
+        if (Prefs.sp(ctx).getString("active_model", null) == file.name)
+            Prefs.sp(ctx).edit().remove("active_model").apply()
+        Prefs.audit(ctx, "Model Manager", "Delete ${file.name}", if (ok) "deleted" else "failed")
+        return ok
+    }
+
+    /** GGUF magic bytes check — galat/corrupt file pakadne ke liye. */
+    fun isValidGguf(file: File): Boolean = try {
+        file.inputStream().use { ins ->
+            val magic = ByteArray(4)
+            ins.read(magic) == 4 && String(magic, Charsets.US_ASCII) == "GGUF"
         }
+    } catch (e: Exception) { false }
 
-        Common package names: WhatsApp=com.whatsapp, Instagram=com.instagram.android,
-        YouTube=com.google.android.youtube, Chrome=com.android.chrome,
-        Camera=com.android.camera, Gallery=com.google.android.apps.photos,
-        Phone/Dialer=com.android.dialer, Settings=com.android.settings.
-    """.trimIndent()
+    fun appStorageBytes(ctx: Context): Long = dirSize(ctx.filesDir) + dirSize(ctx.cacheDir)
+    private fun dirSize(f: File): Long =
+        if (!f.exists()) 0 else if (f.isFile) f.length()
+        else f.listFiles()?.sumOf { dirSize(it) } ?: 0
 
-    override fun think(userCommand: String, callback: (TaskPlan?) -> Unit) {
-        val url =
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=$apiKey"
+    fun freeSpaceBytes(ctx: Context): Long = try {
+        android.os.StatFs(ctx.filesDir.absolutePath).availableBytes
+    } catch (e: Exception) { -1 }
 
-        val body = JSONObject().apply {
-            put("contents", JSONArray().put(
-                JSONObject().put("parts", JSONArray().put(
-                    JSONObject().put("text", "$systemPrompt\n\nUser command: $userCommand")
-                ))
-            ))
-        }
-
-        val request = Request.Builder()
-            .url(url)
-            .post(body.toString().toRequestBody("application/json".toMediaType()))
-            .build()
-
-        client.newCall(request).enqueue(object : Callback {
-            override fun onFailure(call: Call, e: IOException) {
-                callback(null)
-            }
-
-            override fun onResponse(call: Call, response: Response) {
-                try {
-                    val raw = response.body?.string() ?: return callback(null)
-                    val text = JSONObject(raw)
-                        .getJSONArray("candidates").getJSONObject(0)
-                        .getJSONObject("content")
-                        .getJSONArray("parts").getJSONObject(0)
-                        .getString("text")
-                        .trim()
-                        .removePrefix("```json").removePrefix("```").removeSuffix("```")
-
-                    val json = JSONObject(text)
-                    val stepsArray = json.getJSONArray("steps")
-                    val steps = mutableListOf<Task>()
-                    for (i in 0 until stepsArray.length()) {
-                        val s = stepsArray.getJSONObject(i)
-                        steps.add(
-                            Task(
-                                action = ActionType.valueOf(s.getString("action")),
-                                target = s.optString("target", null),
-                                value = s.optString("value", null),
-                                stepDescription = s.optString("stepDescription", "")
-                            )
-                        )
-                    }
-                    callback(TaskPlan(userCommand, steps))
-                } catch (e: Exception) {
-                    callback(null)
-                }
-            }
-        })
+    fun fmt(bytes: Long): String = when {
+        bytes < 0 -> "?"
+        bytes >= 1_000_000_000 -> String.format("%.2f GB", bytes / 1e9)
+        bytes >= 1_000_000 -> String.format("%.0f MB", bytes / 1e6)
+        else -> String.format("%.0f KB", bytes / 1e3)
     }
 }

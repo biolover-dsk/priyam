@@ -1,0 +1,443 @@
+package com.priyam.assistant
+
+import android.app.SearchManager
+import android.content.Context
+import android.content.Intent
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.net.Uri
+import android.os.BatteryManager
+import android.provider.AlarmClock
+import android.provider.ContactsContract
+import android.provider.MediaStore
+import android.provider.Settings
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
+
+/**
+ * FAST LOCAL OFFLINE ENGINE — bina API key/credit ke Hinglish+English commands samajhta hai.
+ * Jo local se na ho, wo on-device model (phone storage) ko jaayega — Part 2 inference.
+ * Sensitive kaam (message bhejna, call) confirmation maangta hai — security-fix layer.
+ */
+object CommandEngine {
+
+    fun handle(ctx: Context, raw: String) {
+        Prefs.init(ctx)
+        val command = raw.trim()
+        if (command.isBlank()) return
+        AppState.lastHeard.value = command
+        val lower = command.lowercase()
+
+        // Confirmation jawab
+        if (PendingConfirm.label != null) {
+            when {
+                lower in listOf("haan", "ha", "yes", "confirm", "kar do", "kardo", "ok", "theek hai", "bhej do") -> {
+                    val label = PendingConfirm.label
+                    val result = PendingConfirm.confirm() ?: "Kuch pending nahi tha sir"
+                    Speaker.speak(ctx, result)
+                    Prefs.audit(ctx, command, "CONFIRM: $label", result)
+                    return
+                }
+                lower in listOf("nahi", "no", "cancel", "mat karo", "ruk jao", "stop") -> {
+                    val label = PendingConfirm.label
+                    PendingConfirm.clear()
+                    Speaker.speak(ctx, "Theek hai sir, cancel kar diya.")
+                    Prefs.audit(ctx, command, "CANCEL: $label", "cancelled")
+                    return
+                }
+            }
+        }
+
+        if (Prefs.killSwitch && !lower.contains("start") && !lower.contains("chalu")) {
+            Speaker.speak(ctx, "Sir, Priyam paused hai. App me kill switch off karo.")
+            Prefs.audit(ctx, command, "BLOCKED", "kill switch ON")
+            return
+        }
+
+        // Multi-step: "aur phir / phir / and then" par todo, ek-ek chalao
+        val parts = command.split(Regex("(?i)\\s+(aur phir|phir|and then|uske baad)\\s+"))
+            .map { it.trim() }.filter { it.isNotBlank() }
+        if (parts.size > 1) {
+            Speaker.speak(ctx, "Ji sir, ${parts.size} kaam ek-ek karke karta hoon.")
+            runParts(ctx, parts, 0)
+        } else {
+            runSingle(ctx, command)
+        }
+    }
+
+    private fun runParts(ctx: Context, parts: List<String>, i: Int) {
+        if (i >= parts.size) { Speaker.speak(ctx, "Ho gaya sir, saare kaam done."); return }
+        runSingle(ctx, parts[i])
+        android.os.Handler(android.os.Looper.getMainLooper())
+            .postDelayed({ runParts(ctx, parts, i + 1) }, 2200)
+    }
+
+    private fun say(ctx: Context, cmd: String, action: String, msg: String) {
+        Speaker.speak(ctx, msg)
+        Prefs.audit(ctx, cmd, action, msg)
+    }
+
+    private fun confirmOrRun(ctx: Context, cmd: String, label: String, run: () -> String) {
+        if (Prefs.confirmSensitive) {
+            PendingConfirm.set(label) { run() }
+            Speaker.speak(ctx, "Sir, confirm karo: $label? Haan bolo to kar dunga.")
+            Prefs.audit(ctx, cmd, "CONFIRMATION MAANGA", label)
+        } else {
+            val r = run(); say(ctx, cmd, label, r)
+        }
+    }
+
+    private fun start(ctx: Context, intent: Intent): Boolean = try {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        ctx.startActivity(intent); true
+    } catch (e: Exception) { false }
+
+    fun runSingle(ctx: Context, command: String) {
+        AppState.status.value = "Thinking"
+        val c = command.lowercase().trim()
+        val hands = PriyamAccessibilityService.instance
+
+        fun done() { AppState.status.value = "Listening" }
+
+        // ---- Blocked: OTP/PIN/payment ----
+        if (Safety.isBlockedText(c) && (c.contains("daal") || c.contains("type") || c.contains("bata") ||
+                c.contains("click") || c.contains("enter") || c.contains("pay"))) {
+            say(ctx, command, "BLOCKED", "Sir, OTP, PIN ya payment wala kaam main kabhi auto nahi karta. Ye security rule hai, aap khud karo.")
+            done(); return
+        }
+
+        // ---- Kill / pause / resume ----
+        if (c.contains("band ho ja") || c.contains("pause") || c.contains("ruk ja") || c == "stop") {
+            Prefs.killSwitch = true; Speaker.stop()
+            say(ctx, command, "KILL SWITCH ON", "Theek hai sir, main ruk gaya. App se resume karna.")
+            AppState.status.value = "Paused"; return
+        }
+        if (c.contains("chalu") || c.contains("resume") || c.contains("start ho")) {
+            Prefs.killSwitch = false
+            say(ctx, command, "RESUME", "Ji sir, main wapas ready hoon."); done(); return
+        }
+
+        // ---- Time / date / battery ----
+        if (c.contains("time") || c.contains("samay") || c.contains("kitne baje")) {
+            val t = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Calendar.getInstance().time)
+            say(ctx, command, "TIME", "Sir, abhi $t baje hain."); done(); return
+        }
+        if (c.contains("date") || c.contains("tarikh") || c.contains("aaj kya din")) {
+            val d = SimpleDateFormat("EEEE, d MMMM yyyy", Locale("hi", "IN")).format(Calendar.getInstance().time)
+            say(ctx, command, "DATE", "Sir, aaj $d hai."); done(); return
+        }
+        if (c.contains("battery")) {
+            val bm = ctx.getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+            val level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+            say(ctx, command, "BATTERY", "Sir, battery $level percent hai."); done(); return
+        }
+
+        // ---- Torch ----
+        if (c.contains("torch") || c.contains("flashlight") || c.contains("flash light")) {
+            val on = !(c.contains("band") || c.contains("off"))
+            val ok = setTorch(ctx, on)
+            say(ctx, command, "TORCH ${if (on) "ON" else "OFF"}",
+                if (ok) "Ji sir, torch ${if (on) "on" else "band"} kar di." else "Sir, torch nahi chali.")
+            done(); return
+        }
+
+        // ---- Volume ----
+        if (c.contains("volume") || c.contains("awaaz") || c.contains("awaz")) {
+            val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            when {
+                c.contains("mute") || c.contains("band") || c.contains("silent") ->
+                    am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_MUTE, 0)
+                c.contains("kam") || c.contains("down") || c.contains("ghata") ->
+                    repeat(3) { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI) }
+                else ->
+                    repeat(3) { am.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI) }
+            }
+            say(ctx, command, "VOLUME", "Ji sir, volume adjust kar diya."); done(); return
+        }
+
+        // ---- Navigation gestures ----
+        when {
+            c == "back" || c.contains("wapas jao") || c.contains("peeche jao") -> {
+                hands?.pressBack(); say(ctx, command, "BACK", "Ji sir."); done(); return
+            }
+            c.contains("home") && (c.contains("jao") || c.contains("screen") || c == "home") -> {
+                hands?.pressHome(); say(ctx, command, "HOME", "Ji sir, home screen."); done(); return
+            }
+            c.contains("recent") -> {
+                hands?.pressRecents(); say(ctx, command, "RECENTS", "Ji sir, recent apps."); done(); return
+            }
+            c.contains("notification") && (c.contains("khol") || c.contains("dikha") || c.contains("shade") || c.contains("panel")) -> {
+                hands?.openNotifications(); say(ctx, command, "NOTIFICATIONS", "Ji sir."); done(); return
+            }
+            c.contains("screenshot") -> {
+                val ok = hands?.takeScreenshot() ?: false
+                say(ctx, command, "SCREENSHOT", if (ok) "Ji sir, screenshot le liya." else "Sir, screenshot ke liye Accessibility on chahiye.")
+                done(); return
+            }
+            c.contains("scroll") || c.contains("neeche karo") || c.contains("upar karo") -> {
+                val dir = if (c.contains("up") || c.contains("upar")) "up" else "down"
+                hands?.scroll(dir); say(ctx, command, "SCROLL $dir", "Ji sir."); done(); return
+            }
+        }
+
+        // ---- Read screen / notifications aloud ----
+        if ((c.contains("screen") && (c.contains("padh") || c.contains("read") || c.contains("bata"))) ||
+            c.contains("kya dikh raha")) {
+            val texts = hands?.readScreenText(25) ?: emptyList()
+            if (texts.isEmpty()) say(ctx, command, "READ SCREEN", "Sir, screen padh nahi paya. Accessibility on hai?")
+            else say(ctx, command, "READ SCREEN", "Sir, screen par hai: " + texts.take(12).joinToString(", "))
+            done(); return
+        }
+        if (c.contains("notification") && (c.contains("padh") || c.contains("bata") || c.contains("read") || c.contains("sunao"))) {
+            val list = PriyamNotificationListener.recent.take(5)
+            if (list.isEmpty()) say(ctx, command, "READ NOTIF", "Sir, abhi koi naya notification nahi hai.")
+            else say(ctx, command, "READ NOTIF", "Sir, " + list.joinToString(". ") { "${it.title}: ${it.text}" })
+            done(); return
+        }
+
+        // ---- Click text / type text ----
+        if (c.startsWith("click") || c.contains("par click") || c.contains("button dabao")) {
+            val target = command.replace(Regex("(?i)click( karo)?|par click( karo)?|button dabao"), "").trim()
+            val ok = hands?.clickByText(target) ?: false
+            say(ctx, command, "CLICK $target", if (ok) "Ji sir, '$target' click kar diya." else "Sir, '$target' screen par nahi mila.")
+            done(); return
+        }
+        if (c.startsWith("type") || c.startsWith("likho") || c.contains("type karo")) {
+            val text = command.replace(Regex("(?i)^type( karo)?\\s*|^likho\\s*|type karo\\s*"), "").trim()
+            val ok = hands?.typeIntoField("", text) ?: false
+            say(ctx, command, "TYPE", if (ok) "Ji sir, likh diya." else "Sir, type karne ki jagah nahi mili.")
+            done(); return
+        }
+
+        // ---- Alarm / timer ----
+        if (c.contains("alarm")) {
+            val m = Regex("(\\d{1,2})\\s*[:.]?\\s*(\\d{2})?\\s*(am|pm|baje)?").find(c)
+            var hour = m?.groupValues?.get(1)?.toIntOrNull() ?: 7
+            val min = m?.groupValues?.get(2)?.toIntOrNull() ?: 0
+            if (c.contains("pm") && hour < 12) hour += 12
+            if (c.contains("shaam") && hour < 12) hour += 12
+            val ok = start(ctx, Intent(AlarmClock.ACTION_SET_ALARM).apply {
+                putExtra(AlarmClock.EXTRA_HOUR, hour); putExtra(AlarmClock.EXTRA_MINUTES, min)
+                putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+            })
+            say(ctx, command, "ALARM", if (ok) "Ji sir, $hour:$min ka alarm set karne khol diya." else "Sir, alarm app nahi khula.")
+            done(); return
+        }
+        if (c.contains("timer")) {
+            val mins = Regex("(\\d+)").find(c)?.groupValues?.get(1)?.toIntOrNull() ?: 5
+            val secs = if (c.contains("second")) mins else mins * 60
+            val ok = start(ctx, Intent(AlarmClock.ACTION_SET_TIMER).apply {
+                putExtra(AlarmClock.EXTRA_LENGTH, secs); putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+            })
+            say(ctx, command, "TIMER", if (ok) "Ji sir, timer laga diya." else "Sir, timer nahi laga.")
+            done(); return
+        }
+
+        // ---- Camera ----
+        if (c.contains("camera") || c.contains("photo kheecho") || c.contains("photo khicho") || c.contains("selfie")) {
+            val ok = start(ctx, Intent(MediaStore.ACTION_IMAGE_CAPTURE))
+            say(ctx, command, "CAMERA", if (ok) "Ji sir, camera khol diya." else "Sir, camera nahi khula.")
+            done(); return
+        }
+
+        // ---- WhatsApp message (sensitive -> confirmation) ----
+        if (c.contains("whatsapp") && (c.contains("bhej") || c.contains("bolo") || c.contains("message") || c.contains("likh"))) {
+            val msg = extractMessage(command)
+            confirmOrRun(ctx, command, "WhatsApp par message bhejna: \"$msg\"") {
+                val ok = start(ctx, Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"; setPackage("com.whatsapp")
+                    putExtra(Intent.EXTRA_TEXT, msg)
+                })
+                if (ok) "Ji sir, WhatsApp khul gaya, contact chun kar send dabao. Security ke liye final send aapke haath me hai."
+                else "Sir, WhatsApp nahi khula."
+            }
+            done(); return
+        }
+
+        // ---- SMS (sensitive) ----
+        if (c.contains("sms") || c.contains("message bhej")) {
+            val number = Regex("[+\\d][\\d\\s-]{7,}\\d").find(command)?.value?.replace(" ", "")
+            val msg = extractMessage(command)
+            confirmOrRun(ctx, command, "SMS bhejna ${number ?: ""}: \"$msg\"") {
+                val uri = Uri.parse("smsto:${number ?: ""}")
+                val ok = start(ctx, Intent(Intent.ACTION_SENDTO, uri).putExtra("sms_body", msg))
+                if (ok) "Ji sir, SMS app khul gaya, send dabao." else "Sir, SMS app nahi khula."
+            }
+            done(); return
+        }
+
+        // ---- Call (sensitive) ----
+        if (c.contains("call") || c.contains("phone karo") || c.contains("phone lagao")) {
+            val number = Regex("[+\\d][\\d\\s-]{7,}\\d").find(command)?.value?.replace(" ", "")
+            val name = command.replace(Regex("(?i)call( karo| lagao)?|phone (karo|lagao)|ko|par"), "").trim()
+            confirmOrRun(ctx, command, "Call karna: ${number ?: name}") {
+                val num = number ?: lookupContact(ctx, name)
+                if (num == null) "Sir, '$name' ka number contacts me nahi mila. Contacts permission check karo."
+                else {
+                    val ok = start(ctx, Intent(Intent.ACTION_DIAL, Uri.parse("tel:$num")))
+                    if (ok) "Ji sir, dialer me number laga diya, call button dabao." else "Sir, dialer nahi khula."
+                }
+            }
+            done(); return
+        }
+
+        // ---- YouTube search ----
+        if (c.contains("youtube")) {
+            val q = cleanQuery(command, listOf("youtube", "par", "me", "search", "karo", "chalao", "play", "khol", "kholo", "video"))
+            val ok = start(ctx, Intent(Intent.ACTION_SEARCH).apply {
+                setPackage("com.google.android.youtube"); putExtra(SearchManager.QUERY, q)
+            }) || start(ctx, Intent(Intent.ACTION_VIEW,
+                Uri.parse("https://www.youtube.com/results?search_query=" + URLEncoder.encode(q, "UTF-8"))))
+            say(ctx, command, "YOUTUBE $q", if (ok) "Ji sir, YouTube par '$q' search kar diya." else "Sir, YouTube nahi khula.")
+            done(); return
+        }
+
+        // ---- Maps ----
+        if (c.contains("map") || c.contains("rasta") || c.contains("directions") || c.contains("location")) {
+            val q = cleanQuery(command, listOf("map", "maps", "par", "me", "rasta", "dikhao", "directions", "location", "khol", "kholo", "search", "karo", "ka"))
+            val ok = start(ctx, Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + URLEncoder.encode(q, "UTF-8"))))
+            say(ctx, command, "MAPS $q", if (ok) "Ji sir, Maps me '$q' khol diya." else "Sir, Maps nahi khula.")
+            done(); return
+        }
+
+        // ---- Web search ----
+        if (c.contains("search") || c.contains("google") || c.contains("dhundho") || c.contains("dhoondho")) {
+            val q = cleanQuery(command, listOf("search", "karo", "google", "par", "me", "dhundho", "dhoondho"))
+            val ok = start(ctx, Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, q)) ||
+                start(ctx, Intent(Intent.ACTION_VIEW,
+                    Uri.parse("https://www.google.com/search?q=" + URLEncoder.encode(q, "UTF-8"))))
+            say(ctx, command, "SEARCH $q", if (ok) "Ji sir, '$q' search kar diya." else "Sir, search nahi hua.")
+            done(); return
+        }
+
+        // ---- Settings screens ----
+        val settingsMap = listOf(
+            "wifi" to Settings.ACTION_WIFI_SETTINGS, "wi-fi" to Settings.ACTION_WIFI_SETTINGS,
+            "bluetooth" to Settings.ACTION_BLUETOOTH_SETTINGS,
+            "display" to Settings.ACTION_DISPLAY_SETTINGS,
+            "sound" to Settings.ACTION_SOUND_SETTINGS,
+            "battery setting" to Settings.ACTION_BATTERY_SAVER_SETTINGS,
+            "apps" to Settings.ACTION_APPLICATION_SETTINGS,
+            "location setting" to Settings.ACTION_LOCATION_SOURCE_SETTINGS
+        )
+        for ((k, action) in settingsMap) {
+            if (c.contains(k) && (c.contains("khol") || c.contains("setting") || c.contains("on") || c.contains("off"))) {
+                val ok = start(ctx, Intent(action))
+                say(ctx, command, "SETTINGS $k", if (ok) "Ji sir, $k settings khol di. On/off aap karo, ye security rule hai." else "Sir, settings nahi khuli.")
+                done(); return
+            }
+        }
+        if (c.contains("setting")) {
+            val ok = start(ctx, Intent(Settings.ACTION_SETTINGS))
+            say(ctx, command, "SETTINGS", if (ok) "Ji sir, settings khol di." else "Sir, settings nahi khuli.")
+            done(); return
+        }
+
+        // ---- Open app by name ----
+        if (c.contains("khol") || c.contains("open") || c.contains("chalao") || c.contains("launch") || c.contains("start karo")) {
+            val appName = cleanQuery(command, listOf("khol", "kholo", "open", "karo", "chalao", "launch", "start", "app"))
+            val pkg = findAppPackage(ctx, appName)
+            if (pkg != null) {
+                AppState.status.value = "Working"
+                val ok = hands?.openApp(pkg) ?: start(ctx,
+                    ctx.packageManager.getLaunchIntentForPackage(pkg) ?: Intent())
+                say(ctx, command, "OPEN $appName ($pkg)", if (ok) "Ji sir, $appName khol diya." else "Sir, $appName nahi khula.")
+                done(); return
+            }
+            // app nahi mila to neeche on-device model fallback
+        }
+
+        // ---- Greetings / identity ----
+        if (c.contains("kaise ho") || c.contains("kya haal")) {
+            say(ctx, command, "CHAT", "Main badhiya hoon sir, aap batao, kya kaam karun?"); done(); return
+        }
+        if (c.contains("tum kaun") || c.contains("tumhara naam") || c.contains("who are you")) {
+            say(ctx, command, "CHAT", "Sir, main Priyam Ultra hoon, aapka Jarvis. Priyam, Shree ya Jarvis bolkar bula sakte ho.")
+            done(); return
+        }
+        if (c.contains("kya kar sakte") || c.contains("help") || c.contains("madad")) {
+            say(ctx, command, "HELP", "Sir, main app khol sakta hoon, call/message ki taiyari, torch, volume, screenshot, scroll, screen padhna, search, alarm, camera — sab voice se. Bolkar dekho: WhatsApp kholo.")
+            done(); return
+        }
+
+        // ---- On-device model fallback (phone storage, koi cloud nahi) ----
+        if (LocalLLM.isReady(ctx)) {
+            AppState.status.value = "Thinking"
+            LocalLLM.chat(ctx, command) { ans ->
+                say(ctx, command, "LOCAL MODEL", ans ?: "Sorry sir, samajh nahi paaya.")
+                done()
+            }
+            return
+        }
+        val model = ModelManager.activeModelFile(ctx)
+        say(ctx, command, "UNKNOWN",
+            if (model != null)
+                "Sir, model phone me ready hai (${model.name}), lekin usko chalane wala inference engine Part 2 me judega. Tab tak main phone tasks voice se karta hoon — bolo: help."
+            else
+                "Sir, ye advance sawal hai. App ke Model Manager se on-device model download karo (phone storage me rahega, koi cloud/API key nahi), phir main aise sawal bhi samjhunga. Phone tasks ke liye bolo: help.")
+        done()
+    }
+
+    // ---------- helpers ----------
+    private fun setTorch(ctx: Context, on: Boolean): Boolean = try {
+        val cm = ctx.getSystemService(Context.CAMERA_SERVICE) as CameraManager
+        val id = cm.cameraIdList.firstOrNull { cm.getCameraCharacteristics(it)
+            .get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true }
+        if (id == null) false else { cm.setTorchMode(id, on); true }
+    } catch (e: Exception) { false }
+
+    private fun extractMessage(command: String): String {
+        val quoted = Regex("\"([^\"]+)\"|'([^']+)'").find(command)
+        if (quoted != null) return quoted.groupValues[1].ifBlank { quoted.groupValues[2] }
+        val idx = listOf("bolo", "bhejo", "likho", "message").map { command.lowercase().indexOf(it) }
+            .filter { it >= 0 }.maxOrNull()
+        return if (idx != null) command.substring(idx).replace(Regex("(?i)^(bolo|bhejo|likho|message)\\s*"), "").trim()
+               .ifBlank { "Namaste" } else "Namaste"
+    }
+
+    private fun cleanQuery(command: String, stopWords: List<String>): String {
+        var q = " ${command.lowercase()} "
+        for (w in stopWords) q = q.replace(" $w ", " ")
+        return q.trim().replace(Regex("\\s+"), " ").ifBlank { command }
+    }
+
+    private fun findAppPackage(ctx: Context, name: String): String? {
+        if (name.isBlank()) return null
+        val known = mapOf(
+            "whatsapp" to "com.whatsapp", "instagram" to "com.instagram.android",
+            "youtube" to "com.google.android.youtube", "chrome" to "com.android.chrome",
+            "gmail" to "com.google.android.gm", "maps" to "com.google.android.apps.maps",
+            "spotify" to "com.spotify.music", "telegram" to "org.telegram.messenger",
+            "facebook" to "com.facebook.katana", "twitter" to "com.twitter.android",
+            "x" to "com.twitter.android", "gallery" to "com.google.android.apps.photos",
+            "photos" to "com.google.android.apps.photos", "camera" to "com.android.camera",
+            "settings" to "com.android.settings", "phone" to "com.android.dialer",
+            "clock" to "com.google.android.deskclock", "calculator" to "com.google.android.calculator"
+        )
+        known[name.lowercase()]?.let { if (ctx.packageManager.getLaunchIntentForPackage(it) != null) return it }
+        // Installed apps me naam se dhundho
+        val pm = ctx.packageManager
+        val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val apps = pm.queryIntentActivities(main, 0)
+        val target = name.lowercase()
+        val exact = apps.firstOrNull { it.loadLabel(pm).toString().lowercase() == target }
+        if (exact != null) return exact.activityInfo.packageName
+        val partial = apps.firstOrNull { it.loadLabel(pm).toString().lowercase().contains(target) }
+        return partial?.activityInfo?.packageName
+    }
+
+    private fun lookupContact(ctx: Context, name: String): String? {
+        if (name.isBlank()) return null
+        return try {
+            val cursor = ctx.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER,
+                    ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME),
+                "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} LIKE ?",
+                arrayOf("%$name%"), null)
+            cursor?.use { if (it.moveToFirst()) it.getString(0) else null }
+        } catch (e: Exception) { null }
+    }
+}

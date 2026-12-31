@@ -1,49 +1,51 @@
 package com.priyam.assistant
 
-import android.app.*
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.core.app.NotificationCompat
 
 /**
- * YE "EARS" HAI.
- * Loop: suno -> agar "Priyam" bola gaya -> "Ji sir" bolo -> agla jo bola
- * wo command hai -> AIBrain ko do -> TaskExecutor se chalwao -> wapas suno.
- *
- * NOTE: Android ka built-in SpeechRecognizer internet/continuous listening
- * ke liye best nahi hai. Production-grade "hey Priyam" ke liye Picovoice
- * Porcupine jaisi offline wake-word library lagani chahiye - abhi demo
- * ke liye hum simple always-listening loop use kar rahe hain.
+ * "EARS" — wake word (Priyam / Shree / Jarvis) -> "Ji sir" -> command -> CommandEngine.
+ * Ek saath bola gaya command bhi chalta hai: "Priyam WhatsApp kholo".
+ * NOTE: SpeechRecognizer loop demo-grade hai; offline reliable wake-word (Porcupine) Part 2 hai.
  */
 class PriyamVoiceService : Service() {
 
     private var recognizer: SpeechRecognizer? = null
-    private var brain: AIBrain? = null
     private var listening = false
+    private var awaitingCommand = false
+    private val handler = Handler(Looper.getMainLooper())
 
     companion object {
         const val CHANNEL_ID = "priyam_voice_channel"
-        const val WAKE_WORD = "priyam"
+        val WAKE_WORDS = listOf("priyam", "priya", "shree", "shri", "jarvis")
+        @Volatile var running = false
     }
 
     override fun onCreate() {
         super.onCreate()
+        Prefs.init(this)
         startForegroundWithNotification()
         Speaker.init(this)
-
-        val key = getSharedPreferences("priyam", MODE_PRIVATE).getString("gemini_key", "") ?: ""
-        if (key.isNotBlank()) brain = GeminiBrain(apiKey = key)
-
+        running = true
+        AppState.status.value = if (Prefs.killSwitch) "Paused" else "Listening"
         recognizer = SpeechRecognizer.createSpeechRecognizer(this)
         recognizer?.setRecognitionListener(listener)
         startListeningCycle()
     }
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun startListeningCycle() {
@@ -52,93 +54,87 @@ class PriyamVoiceService : Service() {
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
         }
-        recognizer?.startListening(intent)
+        try { recognizer?.startListening(intent) } catch (e: Exception) { listening = false; restartSoon(1000) }
     }
 
-    private var awaitingCommand = false
-
     private val listener = object : RecognitionListener {
-        override fun onResults(results: android.os.Bundle?) {
+        override fun onResults(results: Bundle?) {
             listening = false
-            val heard = results
-                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                ?.firstOrNull()
-                ?.lowercase() ?: ""
-
-            if (!awaitingCommand) {
-                if (heard.contains(WAKE_WORD)) {
-                    Speaker.speak(this@PriyamVoiceService, "Ji sir")
-                    awaitingCommand = true
-                }
-                restartSoon()
-            } else {
-                awaitingCommand = false
-                handleCommand(heard)
-                restartSoon()
-            }
+            val options = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) ?: arrayListOf()
+            val heard = options.firstOrNull()?.lowercase()?.trim() ?: ""
+            if (heard.isNotBlank()) handleHeard(heard)
+            restartSoon(350)
         }
-
         override fun onError(error: Int) {
             listening = false
-            restartSoon()
+            // ERROR_NO_MATCH / SPEECH_TIMEOUT normal hain loop me
+            restartSoon(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1200 else 400)
         }
-
-        override fun onReadyForSpeech(params: android.os.Bundle?) {}
+        override fun onReadyForSpeech(params: Bundle?) {}
         override fun onBeginningOfSpeech() {}
         override fun onRmsChanged(rmsdB: Float) {}
         override fun onBufferReceived(buffer: ByteArray?) {}
         override fun onEndOfSpeech() {}
-        override fun onPartialResults(partialResults: android.os.Bundle?) {}
-        override fun onEvent(eventType: Int, params: android.os.Bundle?) {}
+        override fun onPartialResults(partialResults: Bundle?) {}
+        override fun onEvent(eventType: Int, params: Bundle?) {}
     }
 
-    private fun restartSoon() {
-        android.os.Handler(mainLooper).postDelayed({ startListeningCycle() }, 300)
-    }
-
-    private fun handleCommand(command: String) {
-        val b = brain
-        if (b == null) {
-            Speaker.speak(this, "Sir, abhi mera AI dimaag connect nahi hua hai.")
+    private fun handleHeard(heard: String) {
+        AppState.lastHeard.value = heard
+        if (awaitingCommand) {
+            awaitingCommand = false
+            CommandEngine.handle(this, heard)
             return
         }
-        b.think(command) { plan ->
-            if (plan == null) {
-                Speaker.speak(this, "Sorry sir, samajh nahi paaya.")
-            } else {
-                TaskExecutor.run(this, plan) { success, log ->
-                    Speaker.speak(this, if (success) "Ho gaya sir." else "Sir, ye step nahi ho paya.")
+        // Confirmation pending ho to haan/nahi bina wake word ke bhi suno
+        if (PendingConfirm.label != null &&
+            heard in listOf("haan", "ha", "yes", "confirm", "nahi", "no", "cancel", "kar do", "bhej do")) {
+            CommandEngine.handle(this, heard)
+            return
+        }
+        for (wake in WAKE_WORDS) {
+            val idx = heard.indexOf(wake)
+            if (idx >= 0) {
+                val rest = heard.substring(idx + wake.length).trim()
+                    .removePrefix(",").trim()
+                Speaker.speak(this, "Ji sir")
+                if (rest.length > 2) {
+                    handler.postDelayed({ CommandEngine.handle(this, rest) }, 700)
+                } else {
+                    awaitingCommand = true
+                    AppState.status.value = "Listening"
                 }
+                return
             }
         }
     }
 
-    /** Baad me baahar se (MainActivity se) apna AI yaha jod sakte ho */
-    fun setBrain(newBrain: AIBrain) {
-        brain = newBrain
+    private fun restartSoon(delay: Long) {
+        handler.postDelayed({ if (running) startListeningCycle() }, delay)
     }
 
     private fun startForegroundWithNotification() {
-        val channel = NotificationChannel(
-            CHANNEL_ID, "Priyam", NotificationManager.IMPORTANCE_LOW
-        )
+        val channel = NotificationChannel(CHANNEL_ID, "Priyam Ultra", NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
-
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Priyam is listening")
+            .setContentTitle("Priyam Ultra sun raha hai")
+            .setContentText("\"Priyam\" / \"Shree\" / \"Jarvis\" bolo")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setOngoing(true)
             .build()
-
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(1, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-        } else {
-            startForeground(1, notification)
-        }
+        } else startForeground(1, notification)
     }
 
     override fun onDestroy() {
-        recognizer?.destroy()
+        running = false
+        AppState.status.value = "Idle"
+        try { recognizer?.stopListening(); recognizer?.destroy() } catch (e: Exception) {}
         super.onDestroy()
     }
 }

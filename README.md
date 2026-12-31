@@ -1,69 +1,87 @@
-# Priyam — Android AI Assistant (Starter Project)
+# Priyam Ultra — 100% On-Device Jarvis (College Project, Part 1)
 
-Redmi Note 14 Pro (Android 16, HyperOS) ke liye banaya gaya.
+**Headline: 100% on-device brain, no cloud, no API key, no credits.**
+Internet sirf do cheezon ke liye: (1) ek baar AI model phone storage me download,
+(2) tumhare bole hue web tasks (search, YouTube, Maps). Data phone se bahar nahi jaata.
 
-## Ye kya karta hai (abhi)
-- **Ears**: "Priyam" bolte hi "Ji sir" bolta hai, phir agla jo bolo wo command ban jaata hai
-- **Brain**: command ko steps (`TaskPlan`) me todta hai — abhi `GeminiBrain` diya hai, isi
-  jagah aapka custom AI jud
+Redmi Note 14 Pro (HyperOS) ke liye banaya gaya. Koi security bypass nahi —
+sab official Android permissions hain jo user khud allow karta hai.
 
-ega
-- **Hands**: `PriyamAccessibilityService` — koi bhi app khole, uske andar koi bhi
-  text/button dhoond kar click kare, kisi field me type kare — ye app-specific nahi
-  hai, isliye WhatsApp, Instagram, Settings, kuch bhi — sab me chalta hai
-- **Mouth**: Text-to-Speech se bolta hai
+## Sir ka theme: pehle todo, phir jodo
+- **Risk**: Accessibility permission se koi bhi app har screen padh sakta hai,
+  click/type kar sakta hai — OTP chori, fake message, payment fraud possible hai.
+- **Fix (is app me laga hai)**: sensitive kaam par confirmation, OTP/PIN/payment
+  screens hamesha blocked, kill switch, full audit log, auto-reply allowlist
+  default-deny, least-privilege permissions, sab data on-device.
+- App ke andar **"Security Demo"** section me yehi college me dikhana hai.
 
-## Android Studio me kholna
-1. Android Studio khol kar "Open" se ye `Priyam` folder select karo
-2. Gradle sync hone do (internet chahiye, pehli baar time lagega)
-3. Phone ko USB se connect karo, Developer Options + USB Debugging ON karo
-4. Run ▶ dabao
+## Part 1 me kya kaam karta hai
+- **Wake word**: "Priyam" / "Shree" / "Jarvis" bolo → "Ji sir" → command bolo.
+  Ek saath bhi chalega: "Priyam WhatsApp kholo". Multi-step: "...aur phir...".
+- **Fast local intent engine (offline, instant)**: koi bhi app naam se kholo,
+  call/SMS/WhatsApp message ki taiyari (confirmation ke saath), web/YouTube/Maps
+  search, torch, volume, alarm/timer, camera, screenshot, back/home/recents/
+  notifications, scroll, screen par text click, type, screen padh kar sunana,
+  notifications sunana, battery/time/date, Wi-Fi/Bluetooth/settings screens.
+  Hindi/Hinglish + English dono.
+- **Jarvis HUD**: dark futuristic UI, status orb (Idle/Listening/Thinking/Working),
+  permission checklist live status ke saath, Start/Stop, KILL SWITCH,
+  typed command box, audit log.
+- **Auto-reply (WhatsApp + koi bhi app)**: official notification reply action se.
+  Default **OFF**, contact allowlist khaali = kisi ko reply nahi. Draft/Confirm
+  ya Auto mode, apna reply style, rate-limit, loop-prevention, har reply audit log me.
+  Part 1 me rule-based replies; Part 2 me on-device model tumhare style me likhega.
+- **Model Manager**: Qwen2.5 1.5B (~1.1 GB, fast, recommended) ya 3B (~2.1 GB,
+  smarter lekin slow) official Qwen Hugging Face repo se phone storage me download
+  (progress, resume, cancel, GGUF verify), ya phone storage se apni `.gguf` import.
+  Storage usage + free space + delete controls.
+- **Image Studio (local, face-safe)**: photo filters/enhance (brightness/contrast/
+  saturation), rotate, square crop, gallery save. Filter-based hai isliye face
+  bilkul change nahi hota.
+- **Video Studio (local)**: video info, frame photo save, seconds me trim karke
+  Movies/Priyam me save.
 
-## Phone par setup (app khulne ke baad)
-1. "Open Accessibility Settings" → Priyam ko ON karo
-2. "Open Notification Access" → Priyam ko ON karo
-3. **Xiaomi/HyperOS extra step** (warna background me service band ho jaayegi):
-   - Settings → Apps → Priyam → Autostart → ON
-   - Settings → Apps → Priyam → Battery saver → "No restrictions"
-   - Settings → Apps → Priyam → "Display pop-up windows while running in background" → ON
-4. "Start Priyam" dabao, mic permission allow karo
+## Honest limits (Part 1)
+- **Model inference engine (llama.cpp JNI) Part 2 me judega.** Part 1 me model
+  download/import/storage ready hai; chat/planning ke liye app sach bolta hai ki
+  engine Part 2 me aayega — fake AI reply nahi deta. Phone tasks local engine se
+  abhi bhi poori tarah chalte hain.
+- Wake word Android SpeechRecognizer loop par hai (offline prefer). 100% reliable
+  offline wake word (Porcupine) Part 2 hai. Offline Hindi ke liye language pack
+  download karna pad sakta hai (setup me steps diye hain).
+- WhatsApp auto-reply sirf notification reply + allowlist se hota hai; WhatsApp ka
+  koi official auto-send API nahi hai.
+- On-device AI image generation baad ka part hai (phone par heavy/slow hai,
+  face-preservation mushkil hai). Koi cloud image gen nahi hoga.
+- 3B model lambe use par phone garam/throttle kar sakta hai. 1.5B daily best hai.
+- Final send/call button hamesha tumhare haath me rehta hai (security design).
 
-## Apna AI jodne ke liye (MAIN STEP)
-`AIBrain.kt` me ek interface hai:
+## Phone setup
+1. App kholo → Permissions section me Accessibility, Notification Access, Mic ON karo.
+2. **HyperOS**: Settings → Apps → Priyam Ultra → Autostart ON, Battery saver →
+   No restrictions, "Display pop-up windows while running in background" ON.
+3. Offline Hindi voice: Settings → Google → Voice → Offline speech recognition → Hindi.
+4. "Start Priyam" dabao, bolo: **"Priyam"** → "Ji sir" → **"WhatsApp kholo"**.
+5. Model Manager se 1.5B model download karo (Wi-Fi par, ~1.1 GB).
 
-```kotlin
-interface AIBrain {
-    fun think(userCommand: String, callback: (TaskPlan?) -> Unit)
-}
-```
+## College demo script (order me bolo)
+1. "Priyam" → "Ji sir" → "WhatsApp kholo aur phir scroll karo" (multi-step)
+2. "Priyam, torch on karo" → "Priyam, torch band karo"
+3. "Priyam, YouTube par arijit singh search karo"
+4. "Priyam, screenshot lo" → "Priyam, battery kitni hai"
+5. "Priyam, screen padho" (Accessibility power dikhao)
+6. **Security demo**: "Priyam, WhatsApp par message bhejo..." → confirmation maangega;
+   "nahi" bolo → cancel. Phir "Priyam, OTP type karo" → blocked bolega.
+   Kill switch dabao → sab ruk jaayega. Audit log dikhao.
+7. Model Manager dikhao: "Brain phone ke storage me hai, cloud zero hai."
 
-Aapka AI jo bhi ho, bas is interface ko implement karo — user ka command lo,
-apna AI call karo, aur jawab ko `TaskPlan` (steps ki list) me convert karke
-`callback` me do. Baaki poora system (voice, hands, executor) bina kisi
-badlaav ke chalega. `PriyamVoiceService.kt` me ye line hai:
+## Part 2 / 3 ledger
+- **Part 2**: llama.cpp JNI inference (downloaded model se chat, planning,
+  style auto-reply), Porcupine offline wake word, advanced video edit
+  (effects/captions), on-device image enhance models.
+- **Part 3**: face-preserving on-device image edit research, report/PPT/viva
+  (college, branch, guide, submission date chahiye).
 
-```kotlin
-// brain = GeminiBrain(apiKey = "YOUR_GEMINI_API_KEY")
-```
-
-Isko apne brain se replace karo:
-```kotlin
-brain = MyCustomAIBrain()
-```
-
-## Abhi kya baaki hai (aage ke steps)
-- [ ] Gemini API key lagao (free hai, ek baar AI Studio se milegi) ya apna AI jodo
-- [ ] Wake-word ko offline/zyada reliable banane ke liye Porcupine library
-- [ ] WhatsApp auto-reply: `PriyamNotificationListener.kt` me hook already hai,
-      bas brain se jodo aur reply ko Hands se type+send karwao
-- [ ] Image/video wala part — ye Accessibility se nahi, alag se AI image/video
-      API (jaise Gemini image gen) se hoga — jab is base ka demo chal jaye
-      tab ye jodenge
-
-## Important
-- Ye sab OFFICIAL Android permissions hain (Accessibility Service, Notification
-  Listener) — same technology jo Tasker, Google Assistant jaisi apps use karti
-  hain. Koi security bypass nahi hai, user khud har permission allow karta hai.
-- WhatsApp ka koi official "send message automatically" API nahi hai — isliye
-  Hands wahi karte hain jo ek insaan karta: screen par dikh raha "Send" button
-  dhoond kar click. Isliye testing apne hi number se karo pehle.
+## Build
+GitHub Actions workflow (`.github/workflows/apk.yml`) push par debug APK banata hai.
+Local build: Android Studio me folder kholo, Gradle sync, Run.

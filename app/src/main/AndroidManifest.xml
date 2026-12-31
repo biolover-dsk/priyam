@@ -2,40 +2,61 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Voice -->
+    <!-- Voice (wake word + command, offline prefer) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-
-    <!-- Reading notifications (WhatsApp messages etc.) -->
+    <!-- Notification padhna + official reply action -->
     <uses-permission android:name="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
         tools:ignore="ProtectedPermissions" />
-
-    <!-- Keep running in background -->
+    <!-- Background foreground service -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Internet: SIRF model download + user ke web tasks. Brain on-device hai. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Background se app kholne me madad (optional) -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Naam se app dhundhna -->
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+    <!-- Naam se call ke liye number lookup (data phone se bahar nahi jaata) -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Torch / volume / alarm -->
+    <uses-permission android:name="android.permission.FLASHLIGHT" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
 
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@android:drawable/sym_def_app_icon"
-        android:label="Priyam"
-        android:theme="@style/Theme.Priyam">
+        android:label="Priyam Ultra"
+        android:theme="@style/Theme.Priyam"
+        android:usesCleartextTraffic="false">
 
         <activity
             android:name=".MainActivity"
-            android:exported="true">
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
-        <!-- THE HANDS: reads screen of every app, clicks/types in every app -->
+        <!-- HANDS: official Accessibility, user khud ON karta hai -->
         <service
             android:name=".PriyamAccessibilityService"
             android:exported="false"
+            android:label="Priyam Ultra"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />
@@ -45,16 +66,17 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
-        <!-- THE EARS + MOUTH: wake word, listens, speaks back -->
+        <!-- EARS: wake word foreground service -->
         <service
             android:name=".PriyamVoiceService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
-        <!-- READS WHATSAPP / ANY APP NOTIFICATION -->
+        <!-- Notification listener + official RemoteInput reply -->
         <service
             android:name=".PriyamNotificationListener"
             android:exported="false"
+            android:label="Priyam Ultra"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />

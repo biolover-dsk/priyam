@@ -1,0 +1,109 @@
+package com.priyam.assistant
+
+import android.content.Context
+import androidx.compose.runtime.mutableStateOf
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** App ki saari settings + audit log. Sab kuch app-private storage me, koi key hardcode nahi. */
+object Prefs {
+    private const val NAME = "priyam"
+
+    fun sp(ctx: Context) = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+
+    // Security layer
+    var killSwitch: Boolean
+        get() = _ctx?.let { sp(it).getBoolean("kill_switch", false) } ?: false
+        set(v) { _ctx?.let { sp(it).edit().putBoolean("kill_switch", v).apply() }; AppState.kill.value = v }
+
+    var confirmSensitive: Boolean
+        get() = _ctx?.let { sp(it).getBoolean("confirm_sensitive", true) } ?: true
+        set(v) { _ctx?.let { sp(it).edit().putBoolean("confirm_sensitive", v).apply() } }
+
+    // Auto-reply (OFF by default, default-deny allowlist)
+    var autoReplyOn: Boolean
+        get() = _ctx?.let { sp(it).getBoolean("ar_on", false) } ?: false
+        set(v) { _ctx?.let { sp(it).edit().putBoolean("ar_on", v).apply() } }
+    var autoReplyAutoMode: Boolean // false = Draft/Confirm, true = Auto send
+        get() = _ctx?.let { sp(it).getBoolean("ar_auto", false) } ?: false
+        set(v) { _ctx?.let { sp(it).edit().putBoolean("ar_auto", v).apply() } }
+    var autoReplyApps: String
+        get() = _ctx?.let { sp(it).getString("ar_apps", "com.whatsapp") ?: "com.whatsapp" } ?: "com.whatsapp"
+        set(v) { _ctx?.let { sp(it).edit().putString("ar_apps", v).apply() } }
+    var autoReplyContacts: String // comma separated names, empty = nobody
+        get() = _ctx?.let { sp(it).getString("ar_contacts", "") ?: "" } ?: ""
+        set(v) { _ctx?.let { sp(it).edit().putString("ar_contacts", v).apply() } }
+    var replyStyle: String
+        get() = _ctx?.let { sp(it).getString("ar_style", "Hinglish, short, friendly, bhai wala tone. Example: haan bhai bol, main abhi busy hoon thodi der me reply karta hoon") ?: "" } ?: ""
+        set(v) { _ctx?.let { sp(it).edit().putString("ar_style", v).apply() } }
+
+    private var _ctx: Context? = null
+    fun init(ctx: Context) { _ctx = ctx.applicationContext; AppState.kill.value = killSwitch }
+
+    // ---------- Audit log ----------
+    fun audit(ctx: Context, command: String, action: String, result: String) {
+        init(ctx)
+        val ts = SimpleDateFormat("dd/MM HH:mm:ss", Locale.getDefault()).format(Date())
+        val line = "$ts | $command | $action | $result"
+        val old = sp(ctx).getString("audit", "") ?: ""
+        val lines = (listOf(line) + old.lines().filter { it.isNotBlank() }).take(200)
+        sp(ctx).edit().putString("audit", lines.joinToString("\n")).apply()
+        AppState.auditVersion.value++
+    }
+    fun auditLines(ctx: Context): List<String> =
+        (sp(ctx).getString("audit", "") ?: "").lines().filter { it.isNotBlank() }
+    fun clearAudit(ctx: Context) { sp(ctx).edit().remove("audit").apply(); AppState.auditVersion.value++ }
+
+    // ---------- Pending auto-reply drafts ----------
+    fun saveDraft(ctx: Context, sender: String, pkg: String, incoming: String, reply: String) {
+        val old = sp(ctx).getString("drafts", "") ?: ""
+        val line = listOf(sender, pkg, incoming.replace("\n", " "), reply.replace("\n", " ")).joinToString("\t")
+        val lines = (listOf(line) + old.lines().filter { it.isNotBlank() }).take(20)
+        sp(ctx).edit().putString("drafts", lines.joinToString("\n")).apply()
+        AppState.auditVersion.value++
+    }
+    fun drafts(ctx: Context): List<List<String>> =
+        (sp(ctx).getString("drafts", "") ?: "").lines().filter { it.isNotBlank() }.map { it.split("\t") }
+    fun clearDrafts(ctx: Context) { sp(ctx).edit().remove("drafts").apply(); AppState.auditVersion.value++ }
+}
+
+/** UI live state (HUD orb, status, pending confirmation). */
+object AppState {
+    val status = mutableStateOf("Idle") // Idle / Listening / Thinking / Working / Paused
+    val lastHeard = mutableStateOf("")
+    val lastReply = mutableStateOf("")
+    val kill = mutableStateOf(false)
+    val auditVersion = mutableStateOf(0)
+    val pendingLabel = mutableStateOf<String?>(null)
+}
+
+/** Sensitive action confirmation queue — voice "haan" ya UI button se confirm hota hai. */
+object PendingConfirm {
+    var label: String? = null
+    var action: (() -> String)? = null
+    fun set(label: String, action: () -> String) {
+        this.label = label; this.action = action; AppState.pendingLabel.value = label
+    }
+    fun confirm(): String? {
+        val a = action ?: return null
+        clear(); return try { a() } catch (e: Exception) { "Error: ${e.message}" }
+    }
+    fun clear() { label = null; action = null; AppState.pendingLabel.value = null }
+}
+
+/** Security-fix layer ke rules: blocked screens/actions kabhi auto nahi honge. */
+object Safety {
+    private val blocked = listOf("otp", "pin", "password", "passcode", "cvv", "upi pin",
+        "payment", "pay now", "confirm payment", "transaction pin", "mpin")
+    private val sensitive = listOf("send", "bhej", "call", "delete", "hata do", "pay", "payment", "transfer")
+
+    fun isBlockedText(text: String): Boolean {
+        val t = text.lowercase()
+        return blocked.any { t.contains(it) }
+    }
+    fun isSensitiveCommand(command: String): Boolean {
+        val t = command.lowercase()
+        return sensitive.any { t.contains(it) }
+    }
+}

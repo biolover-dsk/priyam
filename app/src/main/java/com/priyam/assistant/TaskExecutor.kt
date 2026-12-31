@@ -4,75 +4,67 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 
-/**
- * AI brain ek TaskPlan deta hai (steps ki list).
- * Ye class un steps ko ek-ek karke, thoda wait karke chalati hai -
- * kyunki app khulne me ya screen load hone me time lagta hai,
- * turant agla click karne se fail ho sakta hai.
- */
+/** TaskPlan ke steps ek-ek karke chalata hai; kill switch + blocked check har step par. */
 object TaskExecutor {
 
-    fun run(context: Context, plan: TaskPlan, onDone: (success: Boolean, log: List<String>) -> Unit) {
-        val hands = PriyamAccessibilityService.instance
-        if (hands == null) {
-            Speaker.speak(context, "Sir, pehle Accessibility permission on karo settings me.")
-            onDone(false, listOf("Accessibility service not connected"))
-            return
+    fun run(context: Context, plan: TaskPlan, onDone: (Boolean, List<String>) -> Unit) {
+        Prefs.init(context)
+        if (Prefs.killSwitch) {
+            Speaker.speak(context, "Sir, Priyam paused hai. Kill switch off karo pehle.")
+            onDone(false, listOf("Kill switch ON")); return
         }
-
+        val hands = PriyamAccessibilityService.instance
         val log = mutableListOf<String>()
         val handler = Handler(Looper.getMainLooper())
         var index = 0
+        var allOk = true
 
         fun runNext() {
-            if (index >= plan.steps.size) {
-                onDone(true, log)
-                return
-            }
+            if (index >= plan.steps.size) { onDone(allOk, log); return }
+            if (Prefs.killSwitch) { log.add("STOPPED by kill switch"); onDone(false, log); return }
             val step = plan.steps[index]
-            if (step.stepDescription.isNotBlank()) {
-                Speaker.speak(context, step.stepDescription)
+            if (step.stepDescription.isNotBlank()) Speaker.speak(context, step.stepDescription)
+
+            fun needHands(): Boolean {
+                if (hands == null) {
+                    Speaker.speak(context, "Sir, pehle Accessibility permission on karo.")
+                    log.add("Accessibility OFF"); allOk = false
+                }
+                return hands != null
             }
 
-            val delayBeforeNext = when (step.action) {
+            val delay = when (step.action) {
                 ActionType.OPEN_APP -> {
-                    val ok = hands.openApp(step.target ?: "")
-                    log.add("OPEN_APP ${step.target} -> $ok")
-                    1500L // app ko load hone ka time
+                    val ok = hands?.openApp(step.target ?: "") ?: run {
+                        // Accessibility off ho to bhi intent se app khul sakta hai
+                        val i = context.packageManager.getLaunchIntentForPackage(step.target ?: "")
+                        if (i != null) { i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK); context.startActivity(i); true } else false
+                    }
+                    if (!ok) allOk = false
+                    log.add("OPEN_APP ${step.target} -> $ok"); 1600L
                 }
                 ActionType.CLICK_TEXT -> {
-                    val ok = hands.clickByText(step.target ?: "")
-                    log.add("CLICK_TEXT '${step.target}' -> $ok")
-                    800L
+                    val ok = if (needHands()) hands!!.clickByText(step.target ?: "") else false
+                    if (!ok) allOk = false
+                    log.add("CLICK '${step.target}' -> $ok"); 900L
                 }
                 ActionType.TYPE_TEXT -> {
-                    val ok = hands.typeIntoField(step.target ?: "", step.value ?: "")
-                    log.add("TYPE_TEXT '${step.target}'='${step.value}' -> $ok")
-                    500L
+                    val ok = if (needHands()) hands!!.typeIntoField(step.target ?: "", step.value ?: "") else false
+                    if (!ok) allOk = false
+                    log.add("TYPE '${step.value}' -> $ok"); 600L
                 }
-                ActionType.SCROLL -> {
-                    hands.scroll(step.target ?: "down")
-                    log.add("SCROLL ${step.target}")
-                    500L
-                }
-                ActionType.BACK -> {
-                    hands.pressBack(); log.add("BACK"); 500L
-                }
-                ActionType.HOME -> {
-                    hands.pressHome(); log.add("HOME"); 500L
-                }
-                ActionType.SPEAK -> {
-                    log.add("SPEAK '${step.value}'"); 300L
-                }
-                ActionType.WAIT -> {
-                    (step.value?.toLongOrNull() ?: 1000L)
-                }
+                ActionType.SCROLL -> { val ok = hands?.scroll(step.target ?: "down") ?: false; log.add("SCROLL ${step.target} -> $ok"); 600L }
+                ActionType.BACK -> { hands?.pressBack(); log.add("BACK"); 500L }
+                ActionType.HOME -> { hands?.pressHome(); log.add("HOME"); 500L }
+                ActionType.RECENTS -> { hands?.pressRecents(); log.add("RECENTS"); 600L }
+                ActionType.NOTIFICATIONS -> { hands?.openNotifications(); log.add("NOTIFICATIONS"); 600L }
+                ActionType.SCREENSHOT -> { val ok = hands?.takeScreenshot() ?: false; log.add("SCREENSHOT -> $ok"); 800L }
+                ActionType.SPEAK -> { Speaker.speak(context, step.value ?: ""); log.add("SPEAK"); 400L }
+                ActionType.WAIT -> step.value?.toLongOrNull() ?: 1000L
             }
-
             index++
-            handler.postDelayed({ runNext() }, delayBeforeNext)
+            handler.postDelayed({ runNext() }, delay)
         }
-
         runNext()
     }
 }
