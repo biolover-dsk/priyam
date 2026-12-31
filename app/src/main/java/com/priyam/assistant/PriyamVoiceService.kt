@@ -6,7 +6,11 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.media.AudioManager
+import android.os.PowerManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -53,6 +57,8 @@ class PriyamVoiceService : Service() {
     private var srOfflineFails = 0
     private var srUseOffline = true
     private var srPartialHandled = false
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var unlockReceiver: BroadcastReceiver? = null
 
     companion object {
         const val CHANNEL_ID = "priyam_voice_channel"
@@ -74,6 +80,8 @@ class PriyamVoiceService : Service() {
         Speaker.init(this)
         running = true
         AppState.status.value = if (Prefs.killSwitch) "Paused" else "Listening"
+        acquireWakeLockIfNeeded()
+        registerUnlockReceiver()
         startEars()
     }
 
@@ -195,7 +203,62 @@ class PriyamVoiceService : Service() {
                 return
             }
         }
+        // Door mode: aadha suna wake word bhi pakdo (door se awaaz dhundhli aati hai)
+        if (Prefs.distanceMode == 2) {
+            val fuzzy = listOf("priya", "priyam", "priyama", "preeyam", "priyan",
+                "प्रिया", "प्रियम", "shree", "shri")
+            val token = heard.split(" ").firstOrNull() ?: ""
+            if (fuzzy.any { token.startsWith(it.take(4)) && token.length >= 4 } ||
+                heard.contains("priya")) {
+                val now = System.currentTimeMillis()
+                if (now - lastWakeAt >= 3000) {
+                    lastWakeAt = now
+                    onWake("")
+                    return
+                }
+            }
+        }
         if (isFinal) AppState.lastHeard.value = heard
+    }
+
+    private fun isLocked(): Boolean = try {
+        (getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager)
+            .isKeyguardLocked
+    } catch (e: Throwable) { false }
+
+    private fun acquireWakeLockIfNeeded() {
+        if (!Prefs.screenOffListen || Prefs.killSwitch) return
+        try {
+            val pm = getSystemService(Context.POWER_SERVICE) as PowerManager
+            wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,
+                "PriyamAI::ScreenOffListen").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+        } catch (e: Throwable) {}
+    }
+
+    private fun releaseWakeLock() {
+        try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (e: Throwable) {}
+        wakeLock = null
+    }
+
+    /** Lock me diya screen-wala kaam unlock hote hi chalao. */
+    private fun registerUnlockReceiver() {
+        unlockReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent?) {
+                val task = Prefs.pendingUnlockTask
+                if (task.isNotBlank()) {
+                    Prefs.pendingUnlockTask = ""
+                    Speaker.speak(context, "Ji sir, unlock ho gaya, ab wo kaam kar rahi hoon.")
+                    handler.postDelayed({ CommandEngine.handle(context, task) }, 900)
+                }
+            }
+        }
+        try {
+            registerReceiver(unlockReceiver,
+                IntentFilter(Intent.ACTION_USER_PRESENT))
+        } catch (e: Throwable) {}
     }
 
     private fun onWake(restOfSentence: String) {
@@ -236,6 +299,24 @@ class PriyamVoiceService : Service() {
     }
 
     private fun runCommand(command: String) {
+        // Lock/screen-off: call, torch, alarm, time jaise kaam seedha honge.
+        // Screen wala kaam unlock maangega — lock bypass kabhi nahi.
+        if (isLocked()) {
+            val c = command.lowercase()
+            val needsScreen = listOf("kholo", "khol do", "whatsapp", "instagram",
+                "youtube", "scroll", "click", "type", "screenshot", "screen padho",
+                "search karo", "camera", "gallery", "settings kholo")
+                .any { c.contains(it) } && !c.contains("call")
+            if (needsScreen) {
+                Prefs.pendingUnlockTask = command
+                Speaker.speak(this, "Sir, is kaam ke liye phone unlock karna hoga. " +
+                    "Unlock karte hi main ye kaam kar dungi, yaad rakh liya hai.")
+                Prefs.audit(this, command, "LOCKED QUEUE", "unlock par chalega")
+                AppState.voiceState.value = "Unlock ka intezaar — kaam yaad rakha hai"
+                handler.postDelayed({ resumeWake() }, 1200)
+                return
+            }
+        }
         AppState.lastHeard.value = command
         AppState.status.value = "Working"
         AppState.voiceState.value = "Kaam kar rahi hoon..."
@@ -526,6 +607,8 @@ class PriyamVoiceService : Service() {
         AppState.voiceState.value = "Band hai"
         AppState.micLevel.value = 0f
         unmuteBeeps()
+        releaseWakeLock()
+        try { unlockReceiver?.let { unregisterReceiver(it) } } catch (e: Throwable) {}
         try { voskService?.stop(); voskService?.shutdown() } catch (e: Throwable) {}
         voskService = null
         try { recognizer?.cancel(); recognizer?.destroy() } catch (e: Throwable) {}

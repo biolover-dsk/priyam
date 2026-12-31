@@ -741,9 +741,10 @@ fun SettingsScreen() {
             Stagger(1) { ModelManagerSection() }
             Stagger(2) { CloudSection() }
             Stagger(3) { MemorySection() }
-            Stagger(4) { PermissionsSection() }
-            Stagger(5) { SecuritySection() }
-            Stagger(6) {
+            Stagger(4) { ScreenOffSection() }
+            Stagger(5) { PermissionsSection() }
+            Stagger(6) { SecuritySection() }
+            Stagger(7) {
                 SectionCard("About Priyam AI", "✦", PriyamColors.Cyan, PriyamColors.Blue,
                     "College project — Pehle Risk, Phir Fix") {
                     Text("Priyam AI tumhare phone ke andar chalti hai: offline wake word, " +
@@ -790,6 +791,14 @@ fun PermissionsSection() {
         PermRow("Contacts (call by name)", hasPerm(ctx, Manifest.permission.READ_CONTACTS),
             "Sirf number dhundhne ke liye, data phone se bahar nahi jaata.") {
             contactsLauncher.launch(Manifest.permission.READ_CONTACTS)
+        }
+        val callLauncher = rememberLauncherForActivityResult(
+            ActivityResultContracts.RequestMultiplePermissions()) {}
+        PermRow("Phone / Call (lock se call lagana)",
+            hasPerm(ctx, Manifest.permission.CALL_PHONE),
+            "Lock/screen-off se seedhi call ke liye. Call system ke through lagti hai, lock bypass nahi hota. Har call audit log me jaati hai.") {
+            callLauncher.launch(arrayOf(Manifest.permission.CALL_PHONE,
+                Manifest.permission.ANSWER_PHONE_CALLS))
         }
         PermRow("Display over other apps", Settings.canDrawOverlays(ctx),
             "\"Priyam\" bolte hi Priyam dusri app ke upar screen par aayegi.") {
@@ -883,5 +892,93 @@ fun AuditSection() {
         Text("App storage: ${ModelManager.fmt(ModelManager.appStorageBytes(ctx))} • " +
             "Phone free: ${ModelManager.fmt(ModelManager.freeSpaceBytes(ctx))}",
             color = TextDim, fontSize = 12.sp)
+    }
+}
+
+@Composable
+fun ScreenOffSection() {
+    val ctx = LocalContext.current
+    var screenOff by remember { mutableStateOf(Prefs.screenOffListen) }
+    var distance by remember { mutableStateOf(Prefs.distanceMode) }
+    var speaker by remember { mutableStateOf(Prefs.callSpeaker) }
+    var boot by remember { mutableStateOf(Prefs.autostartOnBoot) }
+    var tick by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { delay(2500); tick++ } }
+    @Suppress("UNUSED_EXPRESSION") tick
+    val pm = ctx.getSystemService(android.content.Context.POWER_SERVICE)
+        as android.os.PowerManager
+    val batteryFree = pm.isIgnoringBatteryOptimizations(ctx.packageName)
+    SectionCard("Screen Band + Door Se Sunna + Lock Call", "🌙",
+        PriyamColors.Violet, PriyamColors.Cyan,
+        "Screen off, lock, door se awaaz — sab chalega") {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = screenOff, onCheckedChange = {
+                screenOff = it; Prefs.screenOffListen = it
+                Prefs.audit(ctx, "UI", "Screen-off listen", if (it) "ON" else "OFF")
+            })
+            Spacer(Modifier.width(8.dp))
+            Text("Screen band par bhi suno", color = TextMain, fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold)
+        }
+        Text("Sach: screen band par lagataar sunne se battery zyada lagegi " +
+            "(andaaz ghante me kuch percent, phone/room par nirbhar). " +
+            "Kill switch dabate hi mic aur ye sab band ho jaata hai.",
+            color = Amber, fontSize = 11.sp)
+        Text("Door se sunna (sensitivity):", color = TextMain, fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(0 to "Paas", 1 to "Normal", 2 to "Door").forEach { (mode, label) ->
+                HudButton(label, Modifier.weight(1f),
+                    if (distance == mode) CyanDim else Color(0xFF334155)) {
+                    distance = mode; Prefs.distanceMode = mode
+                }
+            }
+        }
+        Text("Door mode me dhundhli awaaz par bhi Priyam jaag jaati hai. " +
+            "Kitni door se sunegi ye phone ke mic aur kamre ke shor par hai — " +
+            "shaant kamre me 2-3 metre se try karo.",
+            color = TextDim, fontSize = 11.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = speaker, onCheckedChange = {
+                speaker = it; Prefs.callSpeaker = it
+            })
+            Spacer(Modifier.width(8.dp))
+            Text("Lock se call par speaker ON (door se baat ke liye)",
+                color = TextMain, fontSize = 13.sp)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = boot, onCheckedChange = {
+                boot = it; Prefs.autostartOnBoot = it
+            })
+            Spacer(Modifier.width(8.dp))
+            Text("Phone restart ke baad khud chalu ho",
+                color = TextMain, fontSize = 13.sp)
+        }
+        PermRow("Battery restriction hatao (screen-off ke liye zaroori)",
+            batteryFree,
+            "Ye ON na ho to HyperOS screen band hote hi Priyam ko sula sakta hai.") {
+            try {
+                ctx.startActivity(Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:${ctx.packageName}"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: Exception) {
+                ctx.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }
+        Text("HyperOS poora setup (ek baar kar do):\n" +
+            "1) Settings → Apps → Priyam AI → Autostart ON\n" +
+            "2) Battery saver → No restrictions\n" +
+            "3) Upar wala battery button ON karo\n" +
+            "4) Notifications → Lock screen par dikhao ON\n" +
+            "5) Display over other apps + background pop-up ON (Permissions me hai)\n" +
+            "Phir screen band karke door se bolo: Priyam, torch on karo / " +
+            "Priyam, mummy ko call lagao.",
+            color = TextMain, fontSize = 12.sp)
+        Text("Lock me call, torch, alarm, time, battery jaise kaam seedha honge. " +
+            "WhatsApp kholna jaisa screen wala kaam unlock maangega — Priyam yaad " +
+            "rakh legi aur unlock hote hi kar degi. Lock/PIN bypass kabhi nahi hoga.",
+            color = TextDim, fontSize = 11.sp)
     }
 }

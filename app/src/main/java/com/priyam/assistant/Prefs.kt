@@ -60,6 +60,22 @@ object Prefs {
         get() = _ctx?.let { sp(it).getBoolean("chat_speak", false) } ?: false
         set(v) { _ctx?.let { sp(it).edit().putBoolean("chat_speak", v).apply() } }
 
+    var screenOffListen: Boolean // screen band par bhi suno (battery lagegi)
+        get() = _ctx?.let { sp(it).getBoolean("screen_off_listen", true) } ?: true
+        set(v) { _ctx?.let { sp(it).edit().putBoolean("screen_off_listen", v).apply() } }
+    var distanceMode: Int // 0=Paas, 1=Normal, 2=Door (default, user door se bulata hai)
+        get() = _ctx?.let { sp(it).getInt("distance_mode", 2) } ?: 2
+        set(v) { _ctx?.let { sp(it).edit().putInt("distance_mode", v).apply() } }
+    var callSpeaker: Boolean // lock se call par speaker default ON
+        get() = _ctx?.let { sp(it).getBoolean("call_speaker", true) } ?: true
+        set(v) { _ctx?.let { sp(it).edit().putBoolean("call_speaker", v).apply() } }
+    var autostartOnBoot: Boolean
+        get() = _ctx?.let { sp(it).getBoolean("autostart_boot", true) } ?: true
+        set(v) { _ctx?.let { sp(it).edit().putBoolean("autostart_boot", v).apply() } }
+    var pendingUnlockTask: String // lock me diya kaam, unlock par chalega
+        get() = _ctx?.let { sp(it).getString("pending_unlock_task", "") ?: "" } ?: ""
+        set(v) { _ctx?.let { sp(it).edit().putString("pending_unlock_task", v).apply() } }
+
     private var _ctx: Context? = null
     fun init(ctx: Context) { _ctx = ctx.applicationContext; AppState.kill.value = killSwitch }
 

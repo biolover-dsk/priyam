@@ -42,6 +42,26 @@ sab official Android permissions hain jo user khud allow karta hai.
 - Hamesha sunne se thodi battery lagegi; foreground notification hamesha
   dikhti hai taaki pata rahe mic ON hai. Kill switch/Stop mic pura band karta hai.
 
+## Screen band / Lock / Door se sunna / Lock call (v3)
+- Foreground mic service + partial wake lock (setting "Screen band par bhi
+  suno", default ON, battery note ke saath) — screen off/locked par bhi
+  "Priyam" sunti hai. Boot receiver restart ke baad auto-start (setting se
+  band ho sakta hai). HyperOS checklist Settings me live status ke saath:
+  Autostart, Battery No restrictions, battery-optimization exemption,
+  lock-screen notifications, overlay/background pop-up.
+- **Door mode** (default): dhundhli/door ki awaaz par bhi wake (fuzzy
+  variants), cooldown se galat wake kam. Kitni door se sunegi ye mic/kamre
+  par hai — koi metre guarantee nahi.
+- Lock me: "Ji sir" bolti hai, call/torch/alarm/time/battery seedha hota hai.
+  Screen wala kaam (WhatsApp kholna) unlock maangta hai, yaad rakh kar unlock
+  hote hi kar deti hai. **Lock/PIN bypass kabhi nahi.**
+- **Lock se call**: "Priyam, <naam> ko call lagao" — TelecomManager.placeCall
+  official route, system call UI lock ke upar aati hai. Fuzzy contact match,
+  zyada naam mile to voice se poochhti hai (aakhri ank bol kar), bole hue ank
+  bhi samajhti hai. Confirmation mode ke hisaab se; emergency/international/
+  premium par hamesha confirmation. Speaker default ON (setting), "call
+  kaato" voice se, har call audit log me.
+
 ## Chat + History + Attach (v3)
 - Chat bubbles (user right, Priyam left logo ke saath), typing animation,
   timestamps, tap = copy. Input bar: text, mic, send, + attach, camera.

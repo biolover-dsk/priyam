@@ -390,16 +390,68 @@ object CommandEngine {
             done(); return
         }
 
-        // ---- Call (sensitive) ----
+        // ---- Call kaato ----
+        if (c.contains("call kaato") || c.contains("call kat") ||
+            c.contains("phone kaato") || c == "kaat do") {
+            say(ctx, command, "CALL END", CallHelper.endCall(ctx))
+            done(); return
+        }
+
+        // ---- Call choice (ek se zyada contact mile the) ----
+        if (CallHelper.pendingChoices.isNotEmpty()) {
+            val idx = when {
+                c.contains("pehla") || c.contains("pahla") || c.contains("first") ||
+                    c.trim() == "1" || c.contains("ek wala") -> 0
+                c.contains("dusra") || c.contains("doosra") || c.contains("second") ||
+                    c.trim() == "2" -> 1
+                c.contains("teesra") || c.contains("third") || c.trim() == "3" -> 2
+                else -> CallHelper.pendingChoices.indexOfFirst {
+                    c.contains(it.name.lowercase().split(" ").first())
+                }
+            }
+            if (idx >= 0 && idx < CallHelper.pendingChoices.size) {
+                val chosen = CallHelper.pendingChoices[idx]
+                CallHelper.pendingChoices = emptyList()
+                confirmCall(ctx, command, chosen.name, chosen.number)
+                done(); return
+            }
+            if (c.contains("cancel") || c.contains("nahi")) {
+                CallHelper.pendingChoices = emptyList()
+                say(ctx, command, "CALL CANCEL", "Theek hai sir, call nahi lagayi.")
+                done(); return
+            }
+        }
+
+        // ---- Call lagao (lock/screen-off se bhi, official Telecom route) ----
         if (c.contains("call") || c.contains("phone karo") || c.contains("phone lagao")) {
-            val number = Regex("[+\\d][\\d\\s-]{7,}\\d").find(command)?.value?.replace(" ", "")
-            val name = command.replace(Regex("(?i)call( karo| lagao)?|phone (karo|lagao)|ko|par"), "").trim()
-            confirmOrRun(ctx, command, "Call karna: ${number ?: name}") {
-                val num = number ?: lookupContact(ctx, name)
-                if (num == null) "Sir, '$name' ka number contacts me nahi mila. Contacts permission check karo."
-                else {
-                    val ok = start(ctx, Intent(Intent.ACTION_DIAL, Uri.parse("tel:$num")))
-                    if (ok) "Ji sir, dialer me number laga diya, call button dabao." else "Sir, dialer nahi khula."
+            val spokenNumber = CallHelper.parseSpokenNumber(command)
+            val name = command
+                .replace(Regex("(?i)priyam|call( karo| lagao| kar do)?|phone (karo|lagao)|ko|par|lagao|karo"), "")
+                .replace(Regex("[+\d][\d\s-]{7,}\d"), "")
+                .trim()
+            when {
+                spokenNumber != null ->
+                    confirmCall(ctx, command, "Number $spokenNumber", spokenNumber)
+                name.isBlank() ->
+                    say(ctx, command, "CALL", "Sir, kisko call lagau? Naam ya number bolo.")
+                else -> {
+                    val matches = CallHelper.findContacts(ctx, name)
+                    when {
+                        matches.isEmpty() -> say(ctx, command, "CALL",
+                            "Sir, '$name' contacts me nahi mila. Number bolo to seedha laga dungi, " +
+                            "ya contacts permission check karo.")
+                        matches.size == 1 ->
+                            confirmCall(ctx, command, matches[0].name, matches[0].number)
+                        else -> {
+                            CallHelper.pendingChoices = matches
+                            val listText = matches.mapIndexed { i, m ->
+                                val ord = listOf("Pehla", "Dusra", "Teesra", "Chautha", "Paanchva")[i]
+                                "$ord ${m.name}, number ke aakhri ank ${m.number.filter { it.isDigit() }.takeLast(4)}"
+                            }.joinToString(". ")
+                            say(ctx, command, "CALL CHOICE",
+                                "Sir, ${matches.size} naam mile. $listText. Kaunsa wala? Pehla ya dusra bolo.")
+                        }
+                    }
                 }
             }
             done(); return
@@ -556,6 +608,27 @@ object CommandEngine {
         if (exact != null) return exact.activityInfo.packageName
         val partial = apps.firstOrNull { it.loadLabel(pm).toString().lowercase().contains(target) }
         return partial?.activityInfo?.packageName
+    }
+
+    /** Call confirmation: mode ke hisaab se poochho; emergency/international hamesha poochho. */
+    private fun confirmCall(ctx: Context, command: String, name: String, number: String) {
+        val mustConfirm = CallHelper.isEmergency(number) ||
+            CallHelper.isInternationalOrPremium(number)
+        if (mustConfirm || Prefs.confirmSensitive) {
+            val label = when {
+                CallHelper.isEmergency(number) ->
+                    "Sir, ye emergency number hai: $name. Pakka call lagau?"
+                CallHelper.isInternationalOrPremium(number) ->
+                    "Sir, ye bahar ka/premium number lagta hai: $name. Paise lag sakte hain. Pakka call lagau?"
+                else -> "$name ko call lagau sir? Number ke aakhri ank " +
+                    number.filter { it.isDigit() }.takeLast(4)
+            }
+            PendingConfirm.set(label) { CallHelper.placeCall(ctx, name, number) }
+            Speaker.speak(ctx, "$label Haan bolo to laga dungi.")
+            Prefs.audit(ctx, command, "CALL CONFIRMATION MAANGA", "$name $number")
+        } else {
+            say(ctx, command, "CALL", CallHelper.placeCall(ctx, name, number))
+        }
     }
 
     private fun lookupContact(ctx: Context, name: String): String? {
