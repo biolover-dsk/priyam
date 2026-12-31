@@ -730,7 +730,6 @@ fun CodeStudioSection() {
 
 
 object ImagePromptGuard {
-    // Sirf ye hard stops hain; baaki sab styles/realistic fictional scenes allowed.
     private val blocked = listOf(
         "child nude", "minor nude", "baccha nude", "bachi nude", "underage",
         "nude edit", "kapde hata", "clothes remove", "undress", "deepfake",
@@ -739,8 +738,7 @@ object ImagePromptGuard {
     fun blockedReason(prompt: String): String? {
         val p = prompt.lowercase()
         return if (blocked.any { p.contains(it) })
-            "Sir, ye wala edit main nahi kar sakta — kisi asli insaan ki bina ijazat wali " +
-            "tasveer badalna galat hoga. Apni photo ya fictional scene bolo, wo bana dunga."
+            "Sir, ye wala kaam main nahi kar sakta. Kuch aur bolo, wo bana dunga."
         else null
     }
 }

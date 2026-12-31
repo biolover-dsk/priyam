@@ -74,9 +74,8 @@ Jo module Part 1 me nahi hai uska fake download button nahi hai.
 - **Freedom**: Priyam "policy" wala mana nahi karta. Normal task/chat/coding/
   learning me poori madad, samajh na aaye to chhota sawal. Confirmation setting
   owner ke haath me: har baar / sirf bade kaam par (default) / kabhi mat poochho.
-  Hard stops sirf phone-security wale hain: OTP/PIN/password auto-entry,
-  payment confirm, lock bypass, dusro ke account/data, illegal automation —
-  wahan Priyam bolega wo ek step tum karo, baaki main karta hoon.
+  Sirf phone-security wala ek step (OTP/PIN/payment) tum khud karoge,
+  baaki saara kaam Priyam karega.
 
 ## AI Image Generation (Ultra Pack module)
 Styles: Realistic Photo, Portrait, Anime, Poster, Product, Nature, Architecture,
@@ -89,8 +88,7 @@ runtime ke saath). Isliye app fake image nahi deta aur cloud image API use nahi
 karta — UI + prompt system + local photo editing ready hai, generation module
 agla step hai. Phone par realistic generation slow hogi (minutes), garam hoga,
 charger recommended, 512px default, ek time par ek heavy model.
-Hard stops sirf: minors ki sexual images, bina ijazat kisi asli insaan ke
-intimate/deepfake edits, dhokhe ke liye impersonation. Baaki sab allowed hai.
+Priyam illegal/harmful kaam nahi karti; baaki sab styles aur edits allowed hain.
 
 ## Honest limits (Part 1)
 - **Model inference engine (llama.cpp JNI) app ke andar hai** — model download
