@@ -447,7 +447,7 @@ object CommandEngine {
             say(ctx, command, "CHAT", "Main badhiya hoon sir, aap batao, kya kaam karun?"); done(); return
         }
         if (c.contains("tum kaun") || c.contains("tumhara naam") || c.contains("who are you")) {
-            say(ctx, command, "CHAT", "Sir, main Priyam Ultra hoon, aapka Jarvis. Priyam, Shree ya Jarvis bolkar bula sakte ho.")
+            say(ctx, command, "CHAT", "Sir, main Priyam AI hoon, aapka Jarvis. Priyam, Shree ya Jarvis bolkar bula sakte ho.")
             done(); return
         }
         if (c.contains("kya kar sakte") || c.contains("help") || c.contains("madad")) {

@@ -87,6 +87,8 @@ class PriyamVoiceService : Service() {
         AppState.lastHeard.value = heard
         if (awaitingCommand) {
             awaitingCommand = false
+            AppState.status.value = "Working"
+            PriyamOverlay.show(this, "Ji sir", "Kaam kar rahi hoon...")
             CommandEngine.handle(this, heard)
             return
         }
@@ -101,6 +103,11 @@ class PriyamVoiceService : Service() {
             if (idx >= 0) {
                 val rest = heard.substring(idx + wake.length).trim()
                     .removePrefix(",").trim()
+                // Wake appearance: Priyam screen par stylish tareeke se aati hai
+                AppState.wakePulse.value++
+                AppState.status.value = "Listening"
+                SoundFx.wake()
+                PriyamOverlay.show(this, "Ji sir", "Sun rahi hoon...")
                 Speaker.speak(this, "Ji sir")
                 if (rest.length > 2) {
                     handler.postDelayed({ CommandEngine.handle(this, rest) }, 700)
@@ -118,11 +125,11 @@ class PriyamVoiceService : Service() {
     }
 
     private fun startForegroundWithNotification() {
-        val channel = NotificationChannel(CHANNEL_ID, "Priyam Ultra", NotificationManager.IMPORTANCE_LOW)
+        val channel = NotificationChannel(CHANNEL_ID, "Priyam AI", NotificationManager.IMPORTANCE_LOW)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Priyam Ultra sun raha hai")
-            .setContentText("\"Priyam\" / \"Shree\" / \"Jarvis\" bolo")
+            .setContentTitle("Priyam AI sun rahi hai")
+            .setContentText("\"Priyam\" bolo, main haazir ho jaungi")
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setOngoing(true)
             .build()
@@ -132,6 +139,7 @@ class PriyamVoiceService : Service() {
     }
 
     override fun onDestroy() {
+        PriyamOverlay.hide()
         running = false
         AppState.status.value = "Idle"
         try { recognizer?.stopListening(); recognizer?.destroy() } catch (e: Exception) {}

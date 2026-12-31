@@ -1,4 +1,4 @@
-# Priyam Ultra — Hybrid Jarvis (College Project)
+# Priyam AI — Hybrid Jarvis (College Project)
 
 **Headline: Offline-first, Cloud-optional. Privacy + power dono, switch tumhare haath me.**
 Default brain phone ke andar hai (koi cloud/API key/credit nahi). Chaaho to
@@ -7,6 +7,23 @@ sakte ho — default OFF rehta hai.
 
 Redmi Note 14 Pro (HyperOS) ke liye banaya gaya. Koi security bypass nahi —
 sab official Android permissions hain jo user khud allow karta hai.
+
+
+## Design (v2 — SP Docs style, colourful + animated)
+- **App logo/branding**: "Priyam AI" naam, gradient (violet→pink→cyan) adaptive
+  launcher icon — stylized "P", orb ring, sparkle. Wahi logo splash + header me.
+- **Splash screen**: logo animation ke saath "Priyam AI — Ji sir, main haazir hoon".
+- **Wake appearance**: "Priyam" bolte hi Priyam screen par stylish animated orb
+  ke roop me aati hai (glowing rings, orbiting sparkles, waveform, "Ji sir /
+  Sun rahi hoon..."). "Display over other apps" permission ON ho to dusri app
+  ke upar bhi aati hai; permission na ho to app ke andar orb dikhta hai aur
+  permission checklist guide karti hai — crash kabhi nahi.
+- **Colourful sections**: Agent, Brain/Model, Cloud API, Seekhna/Memory, Code,
+  Image, Video, Auto-Reply, Security, Storage — har section ka apna gradient
+  rang + icon, tiles tap karne par smooth scroll, staggered entrance, press
+  animation, animated status pill, permission checkmarks, download progress.
+- **UI sound**: halki wake/success/tap awaaz, header me ON/OFF switch.
+- Animations battery-friendly hain (orb ~30fps overlay, hidden hote hi band).
 
 ## Sir ka theme: pehle todo, phir jodo
 - **Risk**: Accessibility permission se koi bhi app har screen padh sakta hai,

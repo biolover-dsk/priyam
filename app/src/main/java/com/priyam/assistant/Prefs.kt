@@ -31,6 +31,11 @@ object Prefs {
         get() = _ctx?.let { sp(it).getBoolean("private_mode", false) } ?: false
         set(v) { _ctx?.let { sp(it).edit().putBoolean("private_mode", v).apply() } }
 
+    // UI sounds (wake chime / success / tap) — default ON, halki awaaz
+    var soundOn: Boolean
+        get() = _ctx?.let { sp(it).getBoolean("sound_on", true) } ?: true
+        set(v) { _ctx?.let { sp(it).edit().putBoolean("sound_on", v).apply() } }
+
     // Auto-reply (OFF by default, default-deny allowlist)
     var autoReplyOn: Boolean
         get() = _ctx?.let { sp(it).getBoolean("ar_on", false) } ?: false
@@ -86,6 +91,7 @@ object AppState {
     val kill = mutableStateOf(false)
     val auditVersion = mutableStateOf(0)
     val pendingLabel = mutableStateOf<String?>(null)
+    val wakePulse = mutableStateOf(0) // wake word par badhta hai — in-app orb entrance trigger
 }
 
 /** Sensitive action confirmation queue — voice "haan" ya UI button se confirm hota hai. */

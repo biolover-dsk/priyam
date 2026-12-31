@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Orb ring -->
+    <path android:strokeColor="#FFFFFF" android:strokeAlpha="0.55"
+        android:strokeWidth="2"
+        android:pathData="M54,54m-27,0a27,27 0,1 1,54 0a27,27 0,1 1,-54 0"/>
+    <!-- Stylized P -->
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd"
+        android:pathData="M40,76 L40,32 L57,32 C68,32 76,39 76,48.5 C76,58 68,65 57,65 L49,65 L49,76 Z M49,40 L49,57 L56.5,57 C62,57 66.5,53.5 66.5,48.5 C66.5,43.5 62,40 56.5,40 Z"/>
+    <!-- Sparkle -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M80,22 L82.2,29.8 L90,32 L82.2,34.2 L80,42 L77.8,34.2 L70,32 L77.8,29.8 Z"/>
+    <!-- Orbit dot -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M28,80m-3.2,0a3.2,3.2 0,1 1,6.4 0a3.2,3.2 0,1 1,-6.4 0"/>
+</vector>

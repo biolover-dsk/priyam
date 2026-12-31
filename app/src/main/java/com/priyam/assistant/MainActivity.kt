@@ -12,6 +12,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -25,7 +26,12 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -33,16 +39,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
-private val Bg = Color(0xFF050B14)
-private val Card = Color(0xFF0B1A2E)
-private val Cyan = Color(0xFF22D3EE)
-private val CyanDim = Color(0xFF0E7490)
-private val TextMain = Color(0xFFE2E8F0)
-private val TextDim = Color(0xFF94A3B8)
-private val Green = Color(0xFF34D399)
-private val Red = Color(0xFFF87171)
-private val Amber = Color(0xFFFBBF24)
+private val Bg = PriyamColors.Bg
+private val Card = PriyamColors.Card
+private val Cyan = PriyamColors.Cyan
+private val CyanDim = Color(0xFF7C3AED)
+private val TextMain = PriyamColors.TextMain
+private val TextDim = PriyamColors.TextDim
+private val Green = PriyamColors.Green
+private val Red = PriyamColors.Red
+private val Amber = PriyamColors.Amber
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,7 +60,11 @@ class MainActivity : ComponentActivity() {
             MaterialTheme(colorScheme = darkColorScheme(
                 primary = Cyan, background = Bg, surface = Card,
                 onBackground = TextMain, onSurface = TextMain)) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Bg) { HudScreen() }
+                Surface(modifier = Modifier.fillMaxSize(), color = Bg) {
+                    var splash by remember { mutableStateOf(true) }
+                    LaunchedEffect(Unit) { delay(1750); splash = false }
+                    if (splash) SplashScreen() else HudScreen()
+                }
             }
         }
     }
@@ -72,30 +83,107 @@ private fun hasPerm(ctx: Context, perm: String) =
     ContextCompat.checkSelfPermission(ctx, perm) == PackageManager.PERMISSION_GRANTED
 
 @Composable
-fun SectionCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+fun SectionCard(
+    title: String, icon: String = "✦",
+    colorA: Color = PriyamColors.Violet, colorB: Color = PriyamColors.Cyan,
+    subtitle: String = "",
+    content: @Composable ColumnScope.() -> Unit
+) {
     Column(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .background(Card).border(1.dp, CyanDim.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(Brush.linearGradient(listOf(Card, colorA.copy(alpha = 0.16f))))
+            .border(1.dp, colorA.copy(alpha = 0.50f), RoundedCornerShape(20.dp))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(title, color = Cyan, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
+                    .background(PriyamColors.gradient(colorA, colorB)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(icon, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+            }
+            Spacer(Modifier.width(11.dp))
+            Column {
+                Text(title, color = TextMain, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                if (subtitle.isNotBlank())
+                    Text(subtitle, color = TextDim, fontSize = 11.sp)
+            }
+        }
+        content()
+    }
+}
+
+/** Section anchor — tile tap par smooth scroll ke liye position yaad rakhta hai. */
+@Composable
+fun Anchor(key: String, positions: MutableMap<String, Int>, content: @Composable () -> Unit) {
+    Box(Modifier.onGloballyPositioned { positions[key] = it.positionInParent().y.toInt() }) {
         content()
     }
 }
 
 @Composable
+fun SplashScreen() {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(700), label = "splashA")
+    val scale by animateFloatAsState(if (shown) 1f else 0.72f,
+        tween(800, easing = FastOutSlowInEasing), label = "splashS")
+    val slide by animateFloatAsState(if (shown) 0f else 46f, tween(800), label = "splashY")
+    Box(
+        modifier = Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(PriyamColors.Bg2, Bg, Color(0xFF1B1140)))),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.graphicsLayer { this.alpha = alpha; scaleX = scale; scaleY = scale; translationY = slide }
+        ) {
+            PriyamLogo(size = 118.dp, animated = true)
+            Spacer(Modifier.height(22.dp))
+            Text("Priyam AI", color = TextMain, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(6.dp))
+            Text("Ji sir, main haazir hoon", color = Cyan, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.height(8.dp))
+            Text("Voice • Agent • Seekhna • Coding • Image",
+                color = TextDim, fontSize = 12.sp)
+            Spacer(Modifier.height(26.dp))
+            PriyamOrb(status = "Listening", kill = false, size = 120.dp)
+        }
+    }
+}
+
+@Composable
 fun HudButton(text: String, modifier: Modifier = Modifier, color: Color = CyanDim, onClick: () -> Unit) {
-    Button(onClick = onClick, modifier = modifier,
-        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White)) {
-        Text(text, fontSize = 13.sp)
+    val interaction = remember { MutableInteractionSource() }
+    Button(
+        onClick = { SoundFx.tap(); onClick() },
+        modifier = modifier.pressScale(interaction),
+        interactionSource = interaction,
+        shape = RoundedCornerShape(14.dp),
+        elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp, pressedElevation = 1.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = color, contentColor = Color.White)
+    ) {
+        Text(text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
 @Composable
 fun PermRow(label: String, ok: Boolean, risk: String, onFix: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Text(if (ok) "●" else "○", color = if (ok) Green else Red, fontSize = 18.sp)
+        val checkScale by animateFloatAsState(if (ok) 1f else 0.7f,
+            tween(450, easing = FastOutSlowInEasing), label = "permCheck")
+        Box(
+            modifier = Modifier.size(28.dp).graphicsLayer { scaleX = checkScale; scaleY = checkScale }
+                .clip(CircleShape)
+                .background(if (ok) Green.copy(alpha = 0.18f) else Red.copy(alpha = 0.14f))
+                .border(1.dp, if (ok) Green else Red, CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(if (ok) "✓" else "!", color = if (ok) Green else Red,
+                fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+        }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
             Text(label, color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
@@ -128,53 +216,148 @@ fun HudScreen() {
     val contactsLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()) {}
 
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val sectionY = remember { mutableStateMapOf<String, Int>() }
+    fun goTo(key: String) { scope.launch { scrollState.animateScrollTo(sectionY[key] ?: 0) } }
+    var soundOn by remember { mutableStateOf(Prefs.soundOn) }
+
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(PriyamColors.Bg2, Bg)))
+            .verticalScroll(scrollState).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // ---------- HUD ----------
-        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-            Text("PRIYAM ULTRA", color = Cyan, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
-            Text("100% On-Device Jarvis • No Cloud • No API Key • No Credits",
-                color = TextDim, fontSize = 12.sp)
-            Spacer(Modifier.height(14.dp))
-            val orbColor = when {
-                kill -> Red
-                status == "Listening" -> Cyan
-                status == "Thinking" -> Amber
-                status == "Working" -> Green
-                else -> CyanDim
-            }
-            Box(
-                modifier = Modifier.size(130.dp).clip(CircleShape)
-                    .background(orbColor.copy(alpha = 0.15f))
-                    .border(3.dp, orbColor, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (kill) "PAUSED" else status.uppercase(), color = orbColor,
-                        fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                    Text("\"Priyam\" bolo", color = TextDim, fontSize = 11.sp)
+        // ---------- Header + Priyam appearance ----------
+        Stagger(0) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PriyamLogo(size = 54.dp, animated = true)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text("Priyam AI", color = TextMain, fontSize = 30.sp,
+                            fontWeight = FontWeight.ExtraBold)
+                        Text("Tumhari personal Jarvis • Phone + Cloud",
+                            color = TextDim, fontSize = 12.sp)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                StatusPill(status, kill)
+                Spacer(Modifier.height(6.dp))
+                // Wake par orb stylish entrance ke saath bada hota hai
+                val wake = AppState.wakePulse.value
+                var orbScale by remember { mutableStateOf(1f) }
+                LaunchedEffect(wake) {
+                    if (wake > 0) { orbScale = 1.18f; delay(650); orbScale = 1f }
+                }
+                val animatedOrbScale by animateFloatAsState(orbScale,
+                    tween(500, easing = FastOutSlowInEasing), label = "wakeOrb")
+                Box(
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = animatedOrbScale; scaleY = animatedOrbScale
+                    },
+                    contentAlignment = Alignment.Center
+                ) {
+                    PriyamOrb(status = status, kill = kill, size = 190.dp)
+                }
+                val jiSirAlpha by animateFloatAsState(
+                    if (status == "Listening" || status == "Working") 1f else 0.55f,
+                    tween(500), label = "jiSir")
+                Text(
+                    when {
+                        kill -> "Ruki hui hoon sir"
+                        status == "Listening" -> "Ji sir, sun rahi hoon..."
+                        status == "Thinking" -> "Ji sir, soch rahi hoon..."
+                        status == "Working" -> "Ji sir, kaam kar rahi hoon..."
+                        else -> "\"Priyam\" bolo, main haazir ho jaungi"
+                    },
+                    color = Cyan, fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.graphicsLayer { alpha = jiSirAlpha })
+                Spacer(Modifier.height(6.dp))
+                if (AppState.lastHeard.value.isNotBlank())
+                    Text("Suna: ${AppState.lastHeard.value}", color = TextDim, fontSize = 12.sp)
+                if (AppState.lastReply.value.isNotBlank())
+                    Text("Priyam: ${AppState.lastReply.value}", color = TextMain, fontSize = 13.sp)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("UI Sound", color = TextDim, fontSize = 12.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Switch(checked = soundOn, onCheckedChange = {
+                        soundOn = it; Prefs.soundOn = it; if (it) SoundFx.wake()
+                    })
+                    Spacer(Modifier.width(14.dp))
+                    Text(if (PriyamOverlay.canShow(ctx)) "Screen par aana: ON"
+                         else "Screen par aana: Overlay permission chahiye",
+                        color = if (PriyamOverlay.canShow(ctx)) Green else Amber, fontSize = 11.sp)
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            if (AppState.lastHeard.value.isNotBlank())
-                Text("Suna: ${AppState.lastHeard.value}", color = TextDim, fontSize = 12.sp)
-            if (AppState.lastReply.value.isNotBlank())
-                Text("Priyam: ${AppState.lastReply.value}", color = TextMain, fontSize = 13.sp)
+        }
+
+        // ---------- Colourful section tiles (SP Docs style) ----------
+        Stagger(1) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Sab Sections", color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                val tiles = listOf(
+                    listOf(
+                        Triple("agent", "▶", "Agent Mode"), Triple("model", "◉", "Brain / Model")),
+                    listOf(
+                        Triple("cloud", "☁", "Cloud API"), Triple("memory", "♥", "Seekhna / Memory")),
+                    listOf(
+                        Triple("code", "</>", "Code Studio"), Triple("image", "▣", "Image Studio")),
+                    listOf(
+                        Triple("video", "🎬", "Video Studio"), Triple("reply", "✉", "Auto-Reply")),
+                    listOf(
+                        Triple("security", "⛨", "Security"), Triple("audit", "⚙", "Storage / Settings"))
+                )
+                val subs = mapOf(
+                    "agent" to "Plan, kaam, verify, retry",
+                    "model" to "Ultra Pack, phone wala dimaag",
+                    "cloud" to "API daalo, cloud par chalao",
+                    "memory" to "Yaadein, style, routine",
+                    "code" to "Coding banao, chalao, save karo",
+                    "image" to "Photo edit + AI image",
+                    "video" to "Trim, frame, edit",
+                    "reply" to "WhatsApp background reply",
+                    "security" to "Risk, fix, confirmation",
+                    "audit" to "Audit log + storage"
+                )
+                val cols = listOf(
+                    PriyamColors.Violet to PriyamColors.Pink,
+                    PriyamColors.Cyan to PriyamColors.Blue,
+                    PriyamColors.Blue to PriyamColors.Teal,
+                    PriyamColors.Pink to PriyamColors.Orange,
+                    PriyamColors.Green to PriyamColors.Teal,
+                    PriyamColors.Orange to PriyamColors.Pink,
+                    PriyamColors.Red to PriyamColors.Orange,
+                    PriyamColors.Teal to PriyamColors.Green,
+                    PriyamColors.Amber to PriyamColors.Orange,
+                    PriyamColors.Violet to PriyamColors.Cyan
+                )
+                var tileIndex = 0
+                tiles.forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()) {
+                        row.forEach { (key, icon, title) ->
+                            val (a, b) = cols[tileIndex++ % cols.size]
+                            SectionTile(icon, title, subs[key] ?: "", a, b,
+                                Modifier.weight(1f)) { goTo(key) }
+                        }
+                    }
+                }
+            }
         }
 
         // Pending confirmation
         AppState.pendingLabel.value?.let { label ->
-            SectionCard("⚠ Confirmation chahiye (Security)") {
+            SectionCard("Confirmation chahiye", "!", PriyamColors.Amber, PriyamColors.Orange, "Security — tumhari haan ke bina nahi hoga") {
                 Text(label, color = Amber, fontSize = 14.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     HudButton("Haan, kar do", Modifier.weight(1f), Green) {
+                        SoundFx.success()
                         val r = PendingConfirm.confirm() ?: ""
                         Speaker.speak(ctx, r)
                         Prefs.audit(ctx, "UI confirm", label, r)
                     }
                     HudButton("Nahi, cancel", Modifier.weight(1f), Red) {
+                        SoundFx.error()
                         PendingConfirm.clear()
                         Speaker.speak(ctx, "Cancel kar diya sir.")
                         Prefs.audit(ctx, "UI cancel", label, "cancelled")
@@ -194,6 +377,7 @@ fun HudScreen() {
                 } else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }
             HudButton("■ Stop Voice", Modifier.weight(1f), Color(0xFF334155)) {
+                PriyamOverlay.hide()
                 ctx.stopService(Intent(ctx, PriyamVoiceService::class.java))
                 AppState.status.value = "Idle"
             }
@@ -201,13 +385,13 @@ fun HudScreen() {
         HudButton(if (kill) "KILL SWITCH ON hai — Resume karo" else "⛔ KILL SWITCH (sab turant roko)",
             Modifier.fillMaxWidth(), if (kill) Green else Red) {
             Prefs.killSwitch = !kill
-            if (!kill) { Speaker.stop(); PendingConfirm.clear(); LocalLLM.unload(ctx); AppState.status.value = "Paused" }
+            if (!kill) { Speaker.stop(); PendingConfirm.clear(); LocalLLM.unload(ctx); PriyamOverlay.hide(); AppState.status.value = "Paused" }
             else AppState.status.value = "Listening"
             Prefs.audit(ctx, "UI", "Kill switch", if (!kill) "ON" else "OFF")
         }
 
         // Typed command fallback
-        SectionCard("Command likh kar do (voice ka backup)") {
+        SectionCard("Command likh kar do", "⌨", PriyamColors.Cyan, PriyamColors.Blue, "Voice ka backup") {
             OutlinedTextField(value = typed, onValueChange = { typed = it },
                 label = { Text("e.g. WhatsApp kholo / torch on karo") },
                 modifier = Modifier.fillMaxWidth(), singleLine = false)
@@ -220,7 +404,7 @@ fun HudScreen() {
         }
 
         // ---------- Permissions ----------
-        SectionCard("Permissions (sab official, tumhare haath me)") {
+        SectionCard("Permissions", "✓", PriyamColors.Green, PriyamColors.Teal, "Sab official, tumhare haath me") {
             PermRow("Accessibility (Hands)", isAccessibilityOn(ctx),
                 "Risk: screen padh/click/type kar sakta hai. Fix: confirmation + audit + kill switch.") {
                 ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
@@ -239,12 +423,12 @@ fun HudScreen() {
                 "Sirf number dhundhne ke liye, data phone se bahar nahi jaata.") {
                 contactsLauncher.launch(Manifest.permission.READ_CONTACTS)
             }
-            PermRow("Overlay (optional)", Settings.canDrawOverlays(ctx),
-                "Background se app kholne me madad. Bina iske bhi kaam chalega.") {
+            PermRow("Display over other apps", Settings.canDrawOverlays(ctx),
+                "\"Priyam\" bolte hi Priyam dusri app ke upar screen par aayegi. Bina iske app ke andar hi dikhegi.") {
                 ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                     Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
-            Text("HyperOS setup (warna background me band ho jaayega): Settings → Apps → Priyam Ultra → " +
+            Text("HyperOS setup (warna background me band ho jaayega): Settings → Apps → Priyam AI → " +
                 "Autostart ON • Battery saver → No restrictions • \"Display pop-up windows while " +
                 "running in background\" ON. Offline Hindi voice ke liye: Settings → Google → " +
                 "Voice → Offline speech recognition → Hindi download karo.",
@@ -253,24 +437,28 @@ fun HudScreen() {
                 color = TextDim, fontSize = 11.sp)
         }
 
-        ModelManagerSection()
-        CloudSection()
-        AutoReplySection()
-        ImageStudioSection()
-        ImageGenSection()
-        VideoStudioSection()
+        Anchor("model", sectionY) { Stagger(2) { ModelManagerSection() } }
+        Anchor("cloud", sectionY) { Stagger(3) { CloudSection() } }
+        Anchor("reply", sectionY) { Stagger(4) { AutoReplySection() } }
+        Anchor("image", sectionY) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Stagger(5) { ImageStudioSection() }
+                Stagger(6) { ImageGenSection() }
+            }
+        }
+        Anchor("video", sectionY) { Stagger(7) { VideoStudioSection() } }
+        Anchor("agent", sectionY) { Stagger(8) { AgentSection() } }
+        Anchor("memory", sectionY) { Stagger(9) { MemorySection() } }
+        Anchor("code", sectionY) { Stagger(10) { CodeStudioSection() } }
 
-        AgentSection()
-        MemorySection()
-        CodeStudioSection()
-
+        Anchor("security", sectionY) { Box(Modifier.size(1.dp)) }
         // ---------- Security Demo ----------
-        SectionCard("Security Demo — Pehle Risk, Phir Fix (College)") {
+        SectionCard("Security Demo — Pehle Risk, Phir Fix", "⛨", PriyamColors.Amber, PriyamColors.Orange, "College demo section") {
             Text("RISK: Accessibility permission milte hi ek app har app ki screen padh sakta hai, " +
                 "button click kar sakta hai, type kar sakta hai. Galat haathon me ye OTP chori, " +
                 "fake message, payment fraud tak kar sakta hai. Isi liye sir ne bola: pehle todo, phir jodo.",
                 color = TextMain, fontSize = 13.sp)
-            Text("FIX (Priyam Ultra me laga hai):\n" +
+            Text("FIX (Priyam AI me laga hai):\n" +
                 "1) Sensitive kaam (message/call) se pehle confirmation — \"Haan\" bole bina nahi hoga\n" +
                 "2) OTP / PIN / password / payment screens hamesha BLOCKED — kabhi auto nahi\n" +
                 "3) Kill switch — ek tap me voice + auto-reply + executor sab ruk jaata hai\n" +
@@ -298,12 +486,13 @@ fun HudScreen() {
                 color = Red, fontSize = 12.sp)
         }
 
+        Anchor("audit", sectionY) { Box(Modifier.size(1.dp)) }
         // ---------- Audit log + storage ----------
-        SectionCard("Audit Log (har kaam ka record)") {
+        SectionCard("Audit Log + Storage", "⚙", PriyamColors.Violet, PriyamColors.Cyan, "Har kaam ka record") {
             @Suppress("UNUSED_EXPRESSION") AppState.auditVersion.value
             val lines = Prefs.auditLines(ctx).take(25)
             if (lines.isEmpty()) Text("Abhi koi record nahi hai.", color = TextDim, fontSize = 12.sp)
-            lines.forEach { Text(it, color = TextDim, fontSize = 11.sp) }
+            lines.forEachIndexed { i, line -> Stagger(i) { Text(line, color = TextDim, fontSize = 11.sp) } }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 HudButton("Log clear karo", Modifier.weight(1f), Color(0xFF334155)) { Prefs.clearAudit(ctx) }
                 HudButton("Drafts clear", Modifier.weight(1f), Color(0xFF334155)) { Prefs.clearDrafts(ctx) }
@@ -326,7 +515,7 @@ fun ModelManagerSection() {
         ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) ModelDownloader.importFromUri(ctx, uri) { _, m -> msg = m; refresh++ }
     }
-    SectionCard("On-Device Model Manager (Phone Storage Brain)") {
+    SectionCard("Brain / Model Manager", "◉", PriyamColors.Cyan, PriyamColors.Blue, "Ultra Pack • Phone storage wala dimaag") {
         Text("Brain phone ke storage me rahega. Internet sirf ek baar model download ke liye. " +
             "Uske baad sab offline, koi cloud/API key/credit nahi.", color = TextDim, fontSize = 12.sp)
         val active = ModelManager.activeModelFile(ctx)
@@ -338,9 +527,13 @@ fun ModelManagerSection() {
             "planning aur style reply phone par hi chalega. Phone tasks fast local engine se instant rahenge.",
             color = TextDim, fontSize = 11.sp)
         if (ModelDownloader.downloading) {
+            val dlProgress by animateFloatAsState(
+                (ModelDownloader.progressPercent.coerceAtLeast(0)) / 100f,
+                tween(500), label = "dlProgress")
             LinearProgressIndicator(
-                progress = { (ModelDownloader.progressPercent.coerceAtLeast(0)) / 100f },
-                modifier = Modifier.fillMaxWidth(), color = Cyan)
+                progress = { dlProgress },
+                modifier = Modifier.fillMaxWidth().height(10.dp).clip(RoundedCornerShape(50)),
+                color = PriyamColors.Pink, trackColor = PriyamColors.Violet.copy(alpha = 0.25f))
             Text(ModelDownloader.statusText, color = TextMain, fontSize = 12.sp)
             HudButton("Download cancel karo", Modifier.fillMaxWidth(), Red) { ModelDownloader.cancel() }
         }
@@ -419,7 +612,7 @@ fun AutoReplySection() {
     var msg by remember { mutableStateOf("") }
     @Suppress("UNUSED_EXPRESSION") AppState.auditVersion.value
 
-    SectionCard("WhatsApp / App Auto-Reply (Background)") {
+    SectionCard("WhatsApp / App Auto-Reply", "✉", PriyamColors.Teal, PriyamColors.Green, "Background reply, tumhare style me") {
         Text("Official notification reply se kaam karta hai. Default OFF + allowlist khaali = " +
             "kisi ko reply nahi jaayega jab tak tum naam na daalo.", color = Amber, fontSize = 12.sp)
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -487,7 +680,7 @@ fun ImageStudioSection() {
                   else "Photo load nahi hui."
         }
     }
-    SectionCard("Image Studio (Local Edit — Face Safe)") {
+    SectionCard("Image Studio", "▣", PriyamColors.Orange, PriyamColors.Pink, "Local edit — face safe") {
         Text("Filter-based editing hai, isliye face/identity bilkul change nahi hoti. " +
             "AI image generation on-device baad ke part me aayega (heavy hai).",
             color = TextDim, fontSize = 12.sp)
@@ -538,7 +731,7 @@ fun VideoStudioSection() {
             msg = if (info != null) "Video load ho gaya." else "Video info nahi mili."
         }
     }
-    SectionCard("Video Studio (Local Edit)") {
+    SectionCard("Video Studio", "🎬", PriyamColors.Red, PriyamColors.Orange, "Trim, frame, local edit") {
         HudButton("Video chuno", Modifier.fillMaxWidth()) { pick.launch("video/*") }
         info?.let { inf ->
             Text("Duration: ${inf.durationSec} sec • Size: ${inf.width}x${inf.height}",
@@ -589,7 +782,7 @@ fun MemorySection() {
     var newFact by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf("") }
     @Suppress("UNUSED_EXPRESSION") AppState.auditVersion.value
-    SectionCard("Learning / Memory (Phone Storage)") {
+    SectionCard("Seekhna / Memory", "♥", PriyamColors.Pink, PriyamColors.Orange, "Yaadein phone storage me") {
         Text("Priyam baaton se seekhta hai: \"yaad rakho...\" bolo to save, \"bhool jao...\" to delete. " +
             "Model ke weights phone par retrain nahi hote (heavy hai) — learning instant memory + " +
             "retrieval se hoti hai, isliye turant yaad aata hai aur kabhi bhi delete kar sakte ho.",
@@ -653,7 +846,7 @@ fun CodeStudioSection() {
     var msg by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var showPreview by remember { mutableStateOf(false) }
-    SectionCard("Code Studio (On-Device Coding)") {
+    SectionCard("Code Studio", "</>", PriyamColors.Green, PriyamColors.Teal, "Coding banao, save karo, chalao") {
         Text("Model downloaded ho to code phone par hi banega. Bina model ke templates milenge — " +
             "fake code nahi dunga. Java/Kotlin/Python compile phone par nahi hota; code save/share " +
             "karke PC/Android Studio me chalao. HTML preview yahi chalega.",
@@ -758,7 +951,7 @@ fun ImageGenSection() {
     var strength by remember { mutableStateOf(0.45f) }
     var msg by remember { mutableStateOf("") }
     var enhanced by remember { mutableStateOf("") }
-    SectionCard("AI Image Generation (Ultra Pack Module)") {
+    SectionCard("AI Image Generation", "✦", PriyamColors.Pink, PriyamColors.Violet, "Realistic image • Ultra Pack module") {
         Text("Realistic photo, portrait, anime, poster, product, nature, architecture, " +
             "logo, wallpaper — sab styles. Generation phone ke andar diffusion module se hogi " +
             "(~2-4 GB module, Ultra Pack). Koi cloud nahi.", color = TextDim, fontSize = 12.sp)
@@ -850,7 +1043,7 @@ fun ImageGenSection() {
 @Composable
 fun AgentSection() {
     val ctx = LocalContext.current
-    SectionCard("Agent Mode — Plan, Execute, Verify, Retry") {
+    SectionCard("Agent Mode", "▶", PriyamColors.Violet, PriyamColors.Pink, "Plan • Execute • Verify • Retry") {
         Text("Lambe kaam Priyam plan bana kar step-by-step karegi, har step verify karegi, " +
             "fail ho to dusre tareeke se retry karegi. Example bolo: \"WhatsApp kholo aur phir " +
             "scroll karo aur phir alarm lagao 7 baje ka\".",
@@ -885,7 +1078,7 @@ fun CloudSection() {
     var showKey by remember { mutableStateOf(false) }
     var hasKey by remember { mutableStateOf(CloudBrain.hasKey()) }
     var msg by remember { mutableStateOf("") }
-    SectionCard("Cloud API (Optional) — Hybrid Brain") {
+    SectionCard("Cloud API (Optional)", "☁", PriyamColors.Blue, PriyamColors.Teal, "Hybrid brain — phone + cloud") {
         Text("Default OFF hai, sab phone me chalta hai. Cloud ON karne par tumhari baat us " +
             "company ke server par jayegi aur API ka kharcha/limit usi account se katega. " +
             "OFF rakhne par sab phone me hi rahega.", color = Amber, fontSize = 12.sp)

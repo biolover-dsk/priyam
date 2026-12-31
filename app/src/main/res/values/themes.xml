@@ -1,6 +1,7 @@
 <resources>
     <style name="Theme.Priyam" parent="android:Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#050B14</item>
-        <item name="android:statusBarColor">#050B14</item>
+        <item name="android:windowBackground">#070816</item>
+        <item name="android:statusBarColor">#070816</item>
+        <item name="android:navigationBarColor">#070816</item>
     </style>
 </resources>
