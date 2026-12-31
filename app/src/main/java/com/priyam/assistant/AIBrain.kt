@@ -7,10 +7,9 @@ import java.io.File
  * ON-DEVICE BRAIN interface — koi cloud nahi, koi API key nahi, koi credit nahi.
  * Model phone ke apne storage me rehta hai (ModelManager se download/import).
  *
- * Part 1 status (honest): model download/import/storage manager ready hai,
- * lekin native inference engine (llama.cpp JNI) Part 2 me judega. Tab tak
- * phone tasks fast local intent engine (LocalBrain) se chalte hain aur
- * chat/planning ke liye model-ready hone ka sach bola jaata hai — fake reply nahi.
+ * Native inference llama.cpp JNI se hota hai (CPU, context 2048, ek time par
+ * ek heavy model RAM me, kill switch par unload). Phone tasks pehle fast local
+ * intent engine se instant chalte hain; model sirf chat/planning/reply ke liye.
  */
 interface OnDeviceBrain {
     fun isReady(ctx: Context): Boolean
@@ -19,16 +18,103 @@ interface OnDeviceBrain {
 }
 
 object LocalLLM : OnDeviceBrain {
-    override fun isReady(ctx: Context): Boolean = ModelManager.activeModelFile(ctx) != null &&
-        ModelManager.inferenceEngineAvailable
+    private var libLoaded = false
+    @Volatile var loadedModelName: String? = null
+        private set
+
+    init {
+        try { System.loadLibrary("priyam_llm"); libLoaded = true }
+        catch (e: Throwable) { libLoaded = false }
+    }
+
+    private external fun nativeLoadModel(path: String): Boolean
+    private external fun nativeIsLoaded(): Boolean
+    private external fun nativeUnload()
+    private external fun nativeGenerate(prompt: String, maxTokens: Int): String
+
+    override fun isReady(ctx: Context): Boolean =
+        libLoaded && ModelManager.activeModelFile(ctx) != null
+
+    /** Model ko RAM me load karo (lazy, ek time par ek hi heavy model). */
+    fun ensureLoaded(ctx: Context): Boolean {
+        if (!libLoaded) return false
+        val file = ModelManager.activeModelFile(ctx) ?: return false
+        if (nativeIsLoaded() && loadedModelName == file.name) return true
+        val ok = try { nativeLoadModel(file.absolutePath) } catch (e: Throwable) { false }
+        loadedModelName = if (ok) file.name else null
+        if (ok) Prefs.audit(ctx, "Local Model", "Load ${file.name}", "RAM me ready")
+        return ok
+    }
+
+    fun unload(ctx: Context? = null) {
+        if (!libLoaded) return
+        try { nativeUnload() } catch (e: Throwable) {}
+        if (loadedModelName != null && ctx != null)
+            Prefs.audit(ctx, "Local Model", "Unload", "RAM free")
+        loadedModelName = null
+    }
+
+    private fun generateAsync(ctx: Context, system: String, user: String,
+                              maxTokens: Int, callback: (String?) -> Unit) {
+        Thread {
+            val result: String? = try {
+                if (!ensureLoaded(ctx)) null
+                else {
+                    val prompt = "<|im_start|>system\n$system<|im_end|>\n" +
+                        "<|im_start|>user\n$user<|im_end|>\n<|im_start|>assistant\n"
+                    nativeGenerate(prompt, maxTokens).trim()
+                        .removeSuffix("<|im_end|>").trim().ifBlank { null }
+                }
+            } catch (e: Throwable) { null }
+            android.os.Handler(android.os.Looper.getMainLooper()).post { callback(result) }
+        }.start()
+    }
 
     override fun chat(ctx: Context, prompt: String, callback: (String?) -> Unit) {
-        // Part 2: llama.cpp JNI yaha model file se generate karega.
-        callback(null)
+        generateAsync(ctx,
+            "Tum Priyam ho, phone ke andar chalne wala Jarvis assistant. Hinglish me short, " +
+            "friendly jawab do (2-4 line). Sir ko 'sir' bolo.",
+            prompt, 220, callback)
     }
 
     override fun plan(ctx: Context, command: String, callback: (TaskPlan?) -> Unit) {
-        callback(null)
+        val system = "Tum phone assistant ke planner ho. Command ko steps me todo. " +
+            "Actions: OPEN_APP(package), CLICK_TEXT(text), TYPE_TEXT(hint,value), SCROLL(up/down), " +
+            "BACK, HOME, RECENTS, NOTIFICATIONS, SCREENSHOT, SPEAK(text), WAIT(ms). " +
+            "SIRF JSON do: {\"steps\":[{\"action\":\"OPEN_APP\",\"target\":\"com.whatsapp\"," +
+            "\"stepDescription\":\"WhatsApp khol raha hoon\"}]}. " +
+            "Packages: WhatsApp=com.whatsapp, Instagram=com.instagram.android, " +
+            "YouTube=com.google.android.youtube, Chrome=com.android.chrome, Settings=com.android.settings. " +
+            "OTP/PIN/payment steps kabhi mat banao."
+        generateAsync(ctx, system, command, 320) { text ->
+            if (text == null) { callback(null); return@generateAsync }
+            try {
+                val jsonStart = text.indexOf('{'); val jsonEnd = text.lastIndexOf('}')
+                if (jsonStart < 0 || jsonEnd <= jsonStart) { callback(null); return@generateAsync }
+                val stepsArray = org.json.JSONObject(text.substring(jsonStart, jsonEnd + 1))
+                    .getJSONArray("steps")
+                val steps = mutableListOf<Task>()
+                for (i in 0 until stepsArray.length()) {
+                    val st = stepsArray.getJSONObject(i)
+                    val action = try { ActionType.valueOf(st.getString("action")) }
+                                 catch (e: Exception) { continue }
+                    val target = if (st.has("target") && !st.isNull("target")) st.optString("target") else null
+                    val value = if (st.has("value") && !st.isNull("value")) st.optString("value") else null
+                    if (target != null && Safety.isBlockedText(target)) continue
+                    steps.add(Task(action, target, value, st.optString("stepDescription", "")))
+                }
+                callback(if (steps.isEmpty()) null else TaskPlan(command, steps))
+            } catch (e: Exception) { callback(null) }
+        }
+    }
+
+    /** Auto-reply draft user ke style me, on-device model se. */
+    fun replyDraft(ctx: Context, sender: String, incoming: String, style: String,
+                   callback: (String?) -> Unit) {
+        generateAsync(ctx,
+            "Tum phone owner ki taraf se WhatsApp reply likh rahe ho. Style: $style. " +
+            "Sirf reply text, 1-2 line Hinglish, koi explanation nahi.",
+            "$sender ne bola: \"$incoming\"", 80) { callback(it?.lines()?.firstOrNull()?.take(300)) }
     }
 }
 
@@ -58,8 +144,7 @@ object ModelCatalog {
 }
 
 object ModelManager {
-    /** Part 2 me llama.cpp JNI judne par true hoga. */
-    const val inferenceEngineAvailable = false
+    const val inferenceEngineAvailable = true
 
     fun modelsDir(ctx: Context): File = File(ctx.filesDir, "models").apply { mkdirs() }
 

@@ -73,9 +73,14 @@ class PriyamNotificationListener : NotificationListenerService() {
             return
         }
 
-        // On-device only: Part 1 me rule-based reply (user style templates),
-        // Part 2 me phone-storage wala local model reply likhega. Koi cloud nahi.
-        deliver(sbn, pkg, sender, text, ruleReply(text), replyAction)
+        // On-device only: model ho to tumhare style me draft, warna rule-based. Koi cloud nahi.
+        if (LocalLLM.isReady(this)) {
+            LocalLLM.replyDraft(this, sender, text, Prefs.replyStyle) { reply ->
+                deliver(sbn, pkg, sender, text, reply ?: ruleReply(text), replyAction)
+            }
+        } else {
+            deliver(sbn, pkg, sender, text, ruleReply(text), replyAction)
+        }
     }
 
     private fun deliver(sbn: StatusBarNotification, pkg: String, sender: String,

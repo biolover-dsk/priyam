@@ -30,7 +30,7 @@ sab official Android permissions hain jo user khud allow karta hai.
 - **Auto-reply (WhatsApp + koi bhi app)**: official notification reply action se.
   Default **OFF**, contact allowlist khaali = kisi ko reply nahi. Draft/Confirm
   ya Auto mode, apna reply style, rate-limit, loop-prevention, har reply audit log me.
-  Part 1 me rule-based replies; Part 2 me on-device model tumhare style me likhega.
+  Model downloaded ho to on-device model tumhare style me likhega, warna rule-based.
 - **Model Manager**: Qwen2.5 3B Smart (~2.1 GB, DEFAULT — user ki choice, reply thoda slow)
   ya 1.5B (~1.1 GB, fast fallback) official Qwen Hugging Face repo se phone storage me download
   (progress, resume, cancel, GGUF verify), ya phone storage se apni `.gguf` import.
@@ -58,10 +58,10 @@ App ke Model Manager me har module ka card, size, status dikhta hai.
 Jo module Part 1 me nahi hai uska fake download button nahi hai.
 
 ## Honest limits (Part 1)
-- **Model inference engine (llama.cpp JNI) Part 2 me judega.** Part 1 me model
-  download/import/storage ready hai; chat/planning ke liye app sach bolta hai ki
-  engine Part 2 me aayega — fake AI reply nahi deta. Phone tasks local engine se
-  abhi bhi poori tarah chalte hain.
+- **Model inference engine (llama.cpp JNI) app ke andar hai** — model download
+  hote hi chat/planning/style-reply phone par chalega. Ye build-verified hai,
+  phone par speed/heat test user ko karna hai. Model na ho to app sach bolta hai,
+  fake AI reply nahi deta.
 - Wake word Android SpeechRecognizer loop par hai (offline prefer). 100% reliable
   offline wake word (Porcupine) Part 2 hai. Offline Hindi ke liye language pack
   download karna pad sakta hai (setup me steps diye hain).
@@ -94,8 +94,7 @@ Jo module Part 1 me nahi hai uska fake download button nahi hai.
 7. Model Manager dikhao: "Brain phone ke storage me hai, cloud zero hai."
 
 ## Part 2 / 3 ledger
-- **Part 2**: llama.cpp JNI inference (downloaded model se chat, planning,
-  style auto-reply), Porcupine offline wake word, advanced video edit
+- **Part 2**: Porcupine offline wake word, offline speech module, advanced video edit
   (effects/captions), on-device image enhance models.
 - **Part 3**: face-preserving on-device image edit research, report/PPT/viva
   (college, branch, guide, submission date chahiye).

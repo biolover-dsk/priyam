@@ -110,7 +110,7 @@ object CommandEngine {
 
         // ---- Kill / pause / resume ----
         if (c.contains("band ho ja") || c.contains("pause") || c.contains("ruk ja") || c == "stop") {
-            Prefs.killSwitch = true; Speaker.stop()
+            Prefs.killSwitch = true; Speaker.stop(); LocalLLM.unload(ctx)
             say(ctx, command, "KILL SWITCH ON", "Theek hai sir, main ruk gaya. App se resume karna.")
             AppState.status.value = "Paused"; return
         }
@@ -365,18 +365,26 @@ object CommandEngine {
         // ---- On-device model fallback (phone storage, koi cloud nahi) ----
         if (LocalLLM.isReady(ctx)) {
             AppState.status.value = "Thinking"
-            LocalLLM.chat(ctx, command) { ans ->
-                say(ctx, command, "LOCAL MODEL", ans ?: "Sorry sir, samajh nahi paaya.")
-                done()
+            Speaker.speak(ctx, "Ji sir, soch raha hoon.")
+            LocalLLM.plan(ctx, command) { plan ->
+                if (plan != null) {
+                    AppState.status.value = "Working"
+                    TaskExecutor.run(ctx, plan) { ok, log ->
+                        Speaker.speak(ctx, if (ok) "Ho gaya sir." else "Sir, kuch step nahi ho paya.")
+                        Prefs.audit(ctx, command, "LOCAL MODEL PLAN", log.joinToString("; "))
+                        done()
+                    }
+                } else {
+                    LocalLLM.chat(ctx, command) { ans ->
+                        say(ctx, command, "LOCAL MODEL", ans ?: "Sorry sir, samajh nahi paaya.")
+                        done()
+                    }
+                }
             }
             return
         }
-        val model = ModelManager.activeModelFile(ctx)
         say(ctx, command, "UNKNOWN",
-            if (model != null)
-                "Sir, model phone me ready hai (${model.name}), lekin usko chalane wala inference engine Part 2 me judega. Tab tak main phone tasks voice se karta hoon — bolo: help."
-            else
-                "Sir, ye advance sawal hai. App ke Model Manager se on-device model download karo (phone storage me rahega, koi cloud/API key nahi), phir main aise sawal bhi samjhunga. Phone tasks ke liye bolo: help.")
+            "Sir, ye advance sawal hai. App ke Model Manager se Smart model download karo (phone storage me rahega, koi cloud/API key nahi), phir main aise sawal bhi samjhunga. Phone tasks ke liye bolo: help.")
         done()
     }
 

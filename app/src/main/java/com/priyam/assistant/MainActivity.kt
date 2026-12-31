@@ -201,7 +201,7 @@ fun HudScreen() {
         HudButton(if (kill) "KILL SWITCH ON hai — Resume karo" else "⛔ KILL SWITCH (sab turant roko)",
             Modifier.fillMaxWidth(), if (kill) Green else Red) {
             Prefs.killSwitch = !kill
-            if (!kill) { Speaker.stop(); PendingConfirm.clear(); AppState.status.value = "Paused" }
+            if (!kill) { Speaker.stop(); PendingConfirm.clear(); LocalLLM.unload(ctx); AppState.status.value = "Paused" }
             else AppState.status.value = "Listening"
             Prefs.audit(ctx, "UI", "Kill switch", if (!kill) "ON" else "OFF")
         }
@@ -319,8 +319,9 @@ fun ModelManagerSection() {
             if (active != null) "Model ready: ${active.name} (${ModelManager.fmt(active.length())})"
             else "Abhi koi model nahi hai — neeche se download ya import karo.",
             color = if (active != null) Green else Amber, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Text("Inference engine (llama.cpp) Part 2 me judega — tab yehi model chat/planning karega. " +
-            "Phone tasks abhi fast local engine se chalte hain.", color = TextDim, fontSize = 11.sp)
+        Text("Inference engine (llama.cpp) app ke andar hai — model download hote hi chat, " +
+            "planning aur style reply phone par hi chalega. Phone tasks fast local engine se instant rahenge.",
+            color = TextDim, fontSize = 11.sp)
         if (ModelDownloader.downloading) {
             LinearProgressIndicator(
                 progress = { (ModelDownloader.progressPercent.coerceAtLeast(0)) / 100f },
