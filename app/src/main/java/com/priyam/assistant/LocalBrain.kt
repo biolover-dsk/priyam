@@ -60,8 +60,7 @@ object CommandEngine {
         val parts = command.split(Regex("(?i)\\s+(aur phir|phir|and then|uske baad)\\s+"))
             .map { it.trim() }.filter { it.isNotBlank() }
         if (parts.size > 1) {
-            Speaker.speak(ctx, "Ji sir, ${parts.size} kaam ek-ek karke karta hoon.")
-            runParts(ctx, parts, 0)
+            AgentEngine.start(ctx, command, parts)
         } else {
             runSingle(ctx, command)
         }
@@ -106,6 +105,17 @@ object CommandEngine {
                 c.contains("click") || c.contains("enter") || c.contains("pay"))) {
             say(ctx, command, "BLOCKED", "Sir, ye ek step phone ki security rok deti hai — OTP/PIN/payment aap khud daalo, baaki saara kaam main kar dunga.")
             done(); return
+        }
+
+        // ---- Agent controls ----
+        if (c.contains("agent pause") || c == "task pause karo") {
+            AgentEngine.pause(); done(); return
+        }
+        if (c.contains("agent resume") || c == "task resume karo" || c == "aage badho") {
+            AgentEngine.resume(); done(); return
+        }
+        if (c.contains("agent cancel") || c == "task cancel karo") {
+            AgentEngine.cancel(); done(); return
         }
 
         // ---- Kill / pause / resume ----

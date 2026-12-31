@@ -90,6 +90,19 @@ agla step hai. Phone par realistic generation slow hogi (minutes), garam hoga,
 charger recommended, 512px default, ek time par ek heavy model.
 Priyam illegal/harmful kaam nahi karti; baaki sab styles aur edits allowed hain.
 
+## Agent Mode — Plan, Execute, Verify, Retry
+Lambe task par Priyam: samajhti hai → step plan banati hai → tools se ek-ek step
+chalati hai (app kholna, click/type/scroll, screen padhna, search, call/message,
+files/code, memory, image/video, alarm/torch/volume, auto-reply) → har step
+verify karti hai (app khula? screen par kya hai?) → fail ho to dusre tareeke se
+retry → Hinglish me progress aur final report. Bina verify success ka daava nahi.
+Task queue app me dikhti hai; "agent pause/resume/cancel" voice ya button se.
+Safal task routine ban kar save hota hai ("last task chalao").
+Example: "Priyam, WhatsApp kholo aur phir scroll karo aur phir alarm lagao 7 baje ka".
+Honest difference: Priyam phone-only hai (~2 GB on-device model, no cloud), isliye
+bahut lambe coding/research/build kaam cloud AI se kamzor/slow honge; phone
+tasks, memory, coding help, image aur app control uski strength hai.
+
 ## Honest limits (Part 1)
 - **Model inference engine (llama.cpp JNI) app ke andar hai** — model download
   hote hi chat/planning/style-reply phone par chalega. Ye build-verified hai,

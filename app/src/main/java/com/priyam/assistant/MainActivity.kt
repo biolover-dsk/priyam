@@ -259,6 +259,7 @@ fun HudScreen() {
         ImageGenSection()
         VideoStudioSection()
 
+        AgentSection()
         MemorySection()
         CodeStudioSection()
 
@@ -841,5 +842,31 @@ fun ImageGenSection() {
             Text(enhanced, color = TextMain, fontSize = 12.sp)
         }
         if (msg.isNotBlank()) Text(msg, color = Cyan, fontSize = 12.sp)
+    }
+}
+
+
+@Composable
+fun AgentSection() {
+    val ctx = LocalContext.current
+    SectionCard("Agent Mode — Plan, Execute, Verify, Retry") {
+        Text("Lambe kaam Priyam plan bana kar step-by-step karegi, har step verify karegi, " +
+            "fail ho to dusre tareeke se retry karegi. Example bolo: \"WhatsApp kholo aur phir " +
+            "scroll karo aur phir alarm lagao 7 baje ka\".",
+            color = TextDim, fontSize = 12.sp)
+        Text("Status: ${AgentEngine.status.value}", color = Cyan, fontSize = 14.sp,
+            fontWeight = FontWeight.Bold)
+        if (AgentEngine.progress.value.isNotBlank())
+            Text(AgentEngine.progress.value, color = TextMain, fontSize = 13.sp)
+        AgentEngine.queueText.value.forEach { Text(it, color = TextDim, fontSize = 12.sp) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HudButton("Pause", Modifier.weight(1f)) { AgentEngine.pause() }
+            HudButton("Resume", Modifier.weight(1f), Green) { AgentEngine.resume() }
+            HudButton("Cancel", Modifier.weight(1f), Red) { AgentEngine.cancel() }
+        }
+        Text("Sach ye hai: Priyam phone-only hai (~2 GB on-device model, koi cloud nahi), " +
+            "isliye bahut lambe coding/research kaam bade cloud AI se slow/kamzor honge. " +
+            "Phone tasks, memory, coding help aur app control uski asli taakat hai.",
+            color = TextDim, fontSize = 11.sp)
     }
 }
