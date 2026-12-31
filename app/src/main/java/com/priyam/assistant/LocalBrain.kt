@@ -427,7 +427,7 @@ object CommandEngine {
             val spokenNumber = CallHelper.parseSpokenNumber(command)
             val name = command
                 .replace(Regex("(?i)priyam|call( karo| lagao| kar do)?|phone (karo|lagao)|ko|par|lagao|karo"), "")
-                .replace(Regex("[+\d][\d\s-]{7,}\d"), "")
+                .replace(Regex("[+\\d][\\d\\s-]{7,}\\d"), "")
                 .trim()
             when {
                 spokenNumber != null ->

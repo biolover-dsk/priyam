@@ -93,7 +93,7 @@ object VoiceModel {
                       else "Model khul gaya par verify nahi hua. Dobara try karo."
                 Prefs.audit(ctx, "Voice Model", "Download Vosk Hindi", msg)
             } catch (e: Exception) {
-                msg = "Voice model download fail: ${e.message}. Internet check karke phir try karo."
+                msg = ModelDownloader.friendlyError(e)
             }
             downloading.value = false
             progress.value = if (ok) 100 else -1

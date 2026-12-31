@@ -227,34 +227,99 @@ fun ModelManagerSection() {
             HudButton("Download cancel karo", Modifier.fillMaxWidth(), Red) { ModelDownloader.cancel() }
         }
         ModelCatalog.options.forEach { option ->
+            val dir = ModelManager.modelsDir(ctx)
+            val ready = ModelDownloader.isReady(dir, option)
+            val partial = ModelDownloader.partialBytes(dir, option)
+            val file = java.io.File(dir, option.fileName)
+            val isActive = ModelManager.activeModelFile(ctx)?.name == option.fileName
             Column {
-                Text(option.title, color = TextMain, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text(option.title, color = TextMain, fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold)
                 Text(option.note, color = TextDim, fontSize = 11.sp)
-                HudButton("Download karo (${ModelManager.fmt(option.approxBytes)})",
-                    Modifier.fillMaxWidth()) {
-                    val free = ModelManager.freeSpaceBytes(ctx)
-                    if (free in 0 until 4_000_000_000L) {
-                        msg = "Warning sir: phone me sirf ${ModelManager.fmt(free)} free hai. " +
-                            "Model + temp ke liye kam se kam 4 GB free rakho, pehle kuch delete karo."
-                    } else {
-                        ModelDownloader.download(ctx, option) { _, m -> msg = m; refresh++ }
+                when {
+                    ready -> {
+                        Text("Download ho gaya ✓ (${ModelManager.fmt(file.length())})" +
+                            if (isActive) " • Yehi chal raha hai" else "",
+                            color = Green, fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!isActive) HudButton("Use karo",
+                                Modifier.weight(1f), Green) {
+                                ModelManager.setActive(ctx, option.fileName)
+                                msg = "Sir, ab yehi model chalega: ${option.title}"
+                                refresh++
+                            }
+                            HudButton("Delete", Modifier.weight(1f), Red) {
+                                ModelManager.deleteModel(ctx, file)
+                                msg = "Model delete ho gaya sir, storage free."
+                                refresh++
+                            }
+                        }
+                    }
+                    partial > 0 -> {
+                        Text("Adhoora download: ${ModelManager.fmt(partial)} / " +
+                            ModelManager.fmt(option.approxBytes),
+                            color = Amber, fontSize = 12.sp)
+                        HudButton("Resume karo (wahi se aage badhega)",
+                            Modifier.fillMaxWidth(), Green) {
+                            ModelDownloader.download(ctx, option) { ok, m ->
+                                msg = m; if (ok) msg = ""; refresh++
+                            }
+                        }
+                    }
+                    else -> {
+                        HudButton("Download karo (${ModelManager.fmt(option.approxBytes)})",
+                            Modifier.fillMaxWidth()) {
+                            val free = ModelManager.freeSpaceBytes(ctx)
+                            if (free in 0 until 4_000_000_000L) {
+                                msg = "Warning sir: phone me sirf " +
+                                    "${ModelManager.fmt(free)} free hai. Kam se kam " +
+                                    "4 GB free rakho, pehle kuch delete karo."
+                            } else {
+                                ModelDownloader.download(ctx, option) { ok, m ->
+                                    msg = if (ok) "" else m; refresh++
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
-        HudButton("Phone storage se .gguf model import karo", Modifier.fillMaxWidth(), Color(0xFF334155)) {
+        HudButton("Phone storage se .gguf model import karo",
+            Modifier.fillMaxWidth(), Color(0xFF334155)) {
             importLauncher.launch(arrayOf("*/*"))
         }
-        ModelManager.installedModels(ctx).forEach { file ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${file.name} (${ModelManager.fmt(file.length())})",
-                    color = TextMain, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                HudButton("Use") { ModelManager.setActive(ctx, file.name); refresh++ }
-                Spacer(Modifier.width(6.dp))
-                HudButton("Delete", color = Red) { ModelManager.deleteModel(ctx, file); refresh++ }
+        // Sirf import kiye hue extra model (catalog wale upar dikh rahe hain)
+        ModelManager.installedModels(ctx)
+            .filter { f -> ModelCatalog.options.none { it.fileName == f.name } }
+            .forEach { file ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${file.name} (${ModelManager.fmt(file.length())})",
+                        color = TextMain, fontSize = 12.sp,
+                        modifier = Modifier.weight(1f))
+                    HudButton("Use") { ModelManager.setActive(ctx, file.name); refresh++ }
+                    Spacer(Modifier.width(6.dp))
+                    HudButton("Delete", color = Red) {
+                        ModelManager.deleteModel(ctx, file); refresh++
+                    }
+                }
+            }
+        if (msg.isNotBlank()) {
+            Text(msg, color = if (msg.contains("nahi") || msg.contains("Warning"))
+                Amber else Cyan, fontSize = 12.sp)
+            if (msg.contains("internet", true) || msg.contains("slow", true) ||
+                msg.contains("ruk gaya", true)) {
+                HudButton("Phir try karo (Retry)", Modifier.fillMaxWidth(), Green) {
+                    msg = ""
+                    val target = ModelCatalog.options.firstOrNull {
+                        !ModelDownloader.isReady(ModelManager.modelsDir(ctx), it)
+                    }
+                    if (target != null) ModelDownloader.download(ctx, target) { ok, m ->
+                        msg = if (ok) "" else m; refresh++
+                    }
+                }
             }
         }
-        if (msg.isNotBlank()) Text(msg, color = Cyan, fontSize = 12.sp)
         // ---- Voice (offline kaan) + Image model status ----
         Text("Offline Kaan + Image Model", color = Cyan,
             fontWeight = FontWeight.Bold, fontSize = 14.sp)
@@ -699,8 +764,10 @@ fun ImageGenSection() {
     val importImageModel = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            ModelDownloader.importFromUri(ctx, uri, { _, m -> msg = m; refresh++ },
-                ImageEngine.imageModelsDir(ctx), makeActive = false)
+            ModelDownloader.importFromUri(ctx, uri,
+                ImageEngine.imageModelsDir(ctx), makeActive = false) { _, m ->
+                msg = m; refresh++
+            }
         }
     }
 
@@ -730,7 +797,14 @@ fun ImageGenSection() {
                     ModelDownloader.cancel()
                 }
             } else {
-                HudButton("Image model download karo (1.63 GB)",
+                val imgPartial = ModelDownloader.partialBytes(
+                    ImageEngine.imageModelsDir(ctx), ImageModelCatalog.option)
+                if (imgPartial > 0) Text(
+                    "Adhoora download: ${ModelManager.fmt(imgPartial)} / 1.63 GB",
+                    color = Amber, fontSize = 12.sp)
+                HudButton(if (imgPartial > 0)
+                        "Resume karo (wahi se aage badhega)"
+                    else "Image model download karo (1.63 GB)",
                     Modifier.fillMaxWidth(), Green) {
                     val free = ModelManager.freeSpaceBytes(ctx)
                     if (free in 0 until 3_000_000_000L) {
@@ -738,8 +812,11 @@ fun ImageGenSection() {
                             "free hai. Kam se kam 3 GB free rakho."
                     } else {
                         ModelDownloader.download(ctx, ImageModelCatalog.option,
-                            { _, m -> msg = m; refresh++ },
-                            ImageEngine.imageModelsDir(ctx), makeActive = false)
+                            ImageEngine.imageModelsDir(ctx), makeActive = false) { ok, m ->
+                            msg = if (ok) "Image model ready hai sir. Ab image banao."
+                                  else m
+                            refresh++
+                        }
                     }
                 }
                 HudButton("Phone storage se image model import karo",
