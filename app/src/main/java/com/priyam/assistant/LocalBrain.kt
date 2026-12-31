@@ -121,7 +121,7 @@ object CommandEngine {
 
         // ---- LEARNING: yaad rakho / bhool jao / correction / routine / code ----
         if (c.contains("yaad rakho") || c.startsWith("yaad kar")) {
-            val fact = command.replace(Regex("(?i).*yaad (rakho|kar lo|kar)\s*(ki)?\s*"), "").trim()
+            val fact = command.replace(Regex("(?i).*yaad (rakho|kar lo|kar)\\s*(ki)?\\s*"), "").trim()
             val saved = MemoryStore.add(ctx, "fact", fact)
             say(ctx, command, "LEARN",
                 when {
@@ -133,14 +133,14 @@ object CommandEngine {
             done(); return
         }
         if (c.contains("bhool jao") || c.contains("bhul jao")) {
-            val q = command.replace(Regex("(?i).*bhool jao\s*|.*bhul jao\s*"), "").trim()
+            val q = command.replace(Regex("(?i).*bhool jao\\s*|.*bhul jao\\s*"), "").trim()
             val n = if (q.isBlank()) 0 else MemoryStore.forgetMatching(ctx, q)
             say(ctx, command, "FORGET", if (n > 0) "Bhool gaya sir, $n baat delete kar di."
                 else "Sir, aisi koi yaad mili nahi.")
             done(); return
         }
         if (c.startsWith("galat") || c.contains("sahi ye hai") || c.contains("correction")) {
-            val fact = command.replace(Regex("(?i)^galat[, ]*|sahi ye hai\s*"), "").trim()
+            val fact = command.replace(Regex("(?i)^galat[, ]*|sahi ye hai\\s*"), "").trim()
             MemoryStore.add(ctx, "correction", fact)
             say(ctx, command, "CORRECTION", "Samajh gaya sir, sahi baat yaad rakh li: $fact")
             done(); return
@@ -154,7 +154,7 @@ object CommandEngine {
         }
         if (c.contains("routine banao") || c.contains("routine save")) {
             // Format: routine banao <naam>: <step1> aur phir <step2>
-            val body = command.replace(Regex("(?i).*routine (banao|save karo|save)\s*"), "")
+            val body = command.replace(Regex("(?i).*routine (banao|save karo|save)\\s*"), "")
             val name = body.substringBefore(":").trim()
             val steps = body.substringAfter(":", "").trim()
             if (name.isNotBlank() && steps.isNotBlank()) {
@@ -174,7 +174,7 @@ object CommandEngine {
             done(); return
         }
         if (c.contains("code banao") || c.contains("code likho") || c.contains("program banao")) {
-            val task = command.replace(Regex("(?i).*?(code banao|code likho|program banao)\s*"), "").trim()
+            val task = command.replace(Regex("(?i).*?(code banao|code likho|program banao)\\s*"), "").trim()
             val lang = when {
                 c.contains("python") -> "Python"; c.contains("kotlin") -> "Kotlin"
                 c.contains("java") -> "Java"; c.contains("html") -> "HTML"
