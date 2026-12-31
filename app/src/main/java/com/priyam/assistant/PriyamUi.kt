@@ -142,8 +142,9 @@ fun PriyamOrb(status: String, kill: Boolean, size: Dp = 170.dp) {
         status == "Paused" -> PriyamColors.Amber to PriyamColors.Orange
         else -> PriyamColors.Violet to PriyamColors.Pink
     }
-    val animC1 by animateColorAsState(c1, tween(600), label = "orbC1")
-    val animC2 by animateColorAsState(c2, tween(600), label = "orbC2")
+    // Rang status ke saath badalta hai (animation artifact ke bina, dependency-light)
+    val animC1 = c1
+    val animC2 = c2
 
     Canvas(Modifier.size(size)) {
         val w = this.size.width; val h = this.size.height
