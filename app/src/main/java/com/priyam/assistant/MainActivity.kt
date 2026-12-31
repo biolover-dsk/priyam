@@ -254,6 +254,7 @@ fun HudScreen() {
         }
 
         ModelManagerSection()
+        CloudSection()
         AutoReplySection()
         ImageStudioSection()
         ImageGenSection()
@@ -670,9 +671,9 @@ fun CodeStudioSection() {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HudButton(if (busy) "Ban raha hai..." else "Code banao", Modifier.weight(1f)) {
                 if (!busy) {
-                    if (LocalLLM.isReady(ctx)) {
+                    if (BrainRouter.anyBrainReady(ctx)) {
                         busy = true
-                        LocalLLM.generateCode(ctx, language, task.ifBlank { "hello world program" }) { out ->
+                        BrainRouter.code(ctx, language, task.ifBlank { "hello world program" }) { out ->
                             busy = false
                             if (out != null) { code = out; msg = "Code ban gaya sir." }
                             else msg = "Code nahi ban paya, phir try karo."
@@ -868,5 +869,86 @@ fun AgentSection() {
             "isliye bahut lambe coding/research kaam bade cloud AI se slow/kamzor honge. " +
             "Phone tasks, memory, coding help aur app control uski asli taakat hai.",
             color = TextDim, fontSize = 11.sp)
+    }
+}
+
+
+@Composable
+fun CloudSection() {
+    val ctx = LocalContext.current
+    var enabled by remember { mutableStateOf(CloudBrain.enabled) }
+    var mode by remember { mutableStateOf(CloudBrain.mode) }
+    var provider by remember { mutableStateOf(CloudBrain.provider) }
+    var model by remember { mutableStateOf(CloudBrain.model) }
+    var baseUrl by remember { mutableStateOf(CloudBrain.baseUrl) }
+    var key by remember { mutableStateOf("") }
+    var showKey by remember { mutableStateOf(false) }
+    var hasKey by remember { mutableStateOf(CloudBrain.hasKey()) }
+    var msg by remember { mutableStateOf("") }
+    SectionCard("Cloud API (Optional) — Hybrid Brain") {
+        Text("Default OFF hai, sab phone me chalta hai. Cloud ON karne par tumhari baat us " +
+            "company ke server par jayegi aur API ka kharcha/limit usi account se katega. " +
+            "OFF rakhne par sab phone me hi rahega.", color = Amber, fontSize = 12.sp)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Switch(checked = enabled, onCheckedChange = {
+                enabled = it; CloudBrain.enabled = it
+                Prefs.audit(ctx, "UI", "Cloud API", if (it) "ON" else "OFF")
+            })
+            Spacer(Modifier.width(8.dp))
+            Text("Cloud API ON karo", color = TextMain, fontSize = 14.sp)
+        }
+        Text("Brain mode:", color = TextMain, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        listOf(0 to "Phone wala (Offline) — default", 1 to "Cloud wala (API)",
+               2 to "Auto: pehle phone tasks, bada kaam cloud par").forEach { (m, label) ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = mode == m, onClick = { mode = m; CloudBrain.mode = m })
+                Text(label, color = TextMain, fontSize = 13.sp)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Gemini", "OpenAI", "Custom").forEach { prov ->
+                HudButton(prov, Modifier.weight(1f),
+                    if (provider == prov) CyanDim else Color(0xFF334155)) {
+                    provider = prov; CloudBrain.provider = prov
+                    model = CloudBrain.defaultModel(prov); CloudBrain.model = model
+                }
+            }
+        }
+        if (provider == "Custom") {
+            OutlinedTextField(value = baseUrl, onValueChange = { baseUrl = it },
+                label = { Text("Base URL (OpenAI-compatible)") }, modifier = Modifier.fillMaxWidth())
+        }
+        OutlinedTextField(value = model, onValueChange = { model = it },
+            label = { Text("Model name") }, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = key, onValueChange = { key = it },
+            label = { Text(if (hasKey) "API Key (save hai, badalne ke liye nayi daalo)" else "API Key") },
+            modifier = Modifier.fillMaxWidth(),
+            visualTransformation = if (showKey)
+                androidx.compose.ui.text.input.VisualTransformation.None
+                else androidx.compose.ui.text.input.PasswordVisualTransformation())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HudButton(if (showKey) "Key chhupao" else "Key dikhao", Modifier.weight(1f),
+                Color(0xFF334155)) { showKey = !showKey }
+            HudButton("Key delete", Modifier.weight(1f), Red) {
+                CloudBrain.deleteKey(ctx); hasKey = false; key = ""; msg = "Key delete ho gayi sir."
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HudButton("Save karo", Modifier.weight(1f), Green) {
+                CloudBrain.provider = provider; CloudBrain.model = model
+                CloudBrain.baseUrl = baseUrl
+                if (key.isNotBlank()) { CloudBrain.saveKey(ctx, key); hasKey = true; key = "" }
+                msg = "Save ho gaya sir. Key phone me encrypt karke rakhi hai."
+            }
+            HudButton("Test Connection", Modifier.weight(1f)) {
+                CloudBrain.provider = provider; CloudBrain.model = model; CloudBrain.baseUrl = baseUrl
+                if (key.isNotBlank()) { CloudBrain.saveKey(ctx, key); hasKey = true; key = "" }
+                msg = "Test ho raha hai..."
+                CloudBrain.testConnection { ok, m -> msg = m }
+            }
+        }
+        if (msg.isNotBlank()) Text(msg, color = Cyan, fontSize = 12.sp)
+        Text("Key kabhi audit log/export me nahi jaati. Cloud fail ho to Priyam phone wale " +
+            "brain par wapas aa jayegi, fake jawab nahi degi.", color = TextDim, fontSize = 11.sp)
     }
 }

@@ -1,8 +1,9 @@
-# Priyam Ultra — 100% On-Device Jarvis (College Project, Part 1)
+# Priyam Ultra — Hybrid Jarvis (College Project)
 
-**Headline: 100% on-device brain, no cloud, no API key, no credits.**
-Internet sirf do cheezon ke liye: (1) ek baar AI model phone storage me download,
-(2) tumhare bole hue web tasks (search, YouTube, Maps). Data phone se bahar nahi jaata.
+**Headline: Offline-first, Cloud-optional. Privacy + power dono, switch tumhare haath me.**
+Default brain phone ke andar hai (koi cloud/API key/credit nahi). Chaaho to
+Cloud API section me apni key daal kar Gemini/OpenAI/Custom cloud bhi chala
+sakte ho — default OFF rehta hai.
 
 Redmi Note 14 Pro (HyperOS) ke liye banaya gaya. Koi security bypass nahi —
 sab official Android permissions hain jo user khud allow karta hai.
@@ -102,6 +103,14 @@ Example: "Priyam, WhatsApp kholo aur phir scroll karo aur phir alarm lagao 7 baj
 Honest difference: Priyam phone-only hai (~2 GB on-device model, no cloud), isliye
 bahut lambe coding/research/build kaam cloud AI se kamzor/slow honge; phone
 tasks, memory, coding help, image aur app control uski strength hai.
+
+## Cloud API (Optional, default OFF)
+Section "Cloud API (Optional)": Gemini / OpenAI / Custom OpenAI-compatible
+endpoint, model name, key (masked, Keystore-encrypt, delete button), Test
+Connection. Brain mode: Phone wala (Offline, default) / Cloud wala /
+Auto (phone tasks hamesha local instant, bada kaam cloud, fail ho to phone fallback).
+Cloud ON karne par baat us company ke server par jayegi aur kharcha/limit usi
+account se katega; OFF par sab phone me hi rahega. Key kabhi log/export nahi hoti.
 
 ## Honest limits (Part 1)
 - **Model inference engine (llama.cpp JNI) app ke andar hai** — model download

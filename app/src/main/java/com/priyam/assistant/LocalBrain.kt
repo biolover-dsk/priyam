@@ -191,9 +191,9 @@ object CommandEngine {
                 c.contains("javascript") || c.contains(" js") -> "JavaScript"
                 else -> "Python"
             }
-            if (LocalLLM.isReady(ctx)) {
+            if (BrainRouter.anyBrainReady(ctx)) {
                 Speaker.speak(ctx, "Ji sir, $lang code bana raha hoon.")
-                LocalLLM.generateCode(ctx, lang, task.ifBlank { command }) { code ->
+                BrainRouter.code(ctx, lang, task.ifBlank { command }) { code ->
                     if (code == null) say(ctx, command, "CODE", "Sir, code nahi ban paya, phir try karo.")
                     else {
                         val saved = CodeStudio.saveCode(ctx, lang, code)
@@ -205,7 +205,7 @@ object CommandEngine {
                 }
             } else {
                 say(ctx, command, "CODE",
-                    "Sir, code ke liye pehle Model Manager se Smart model download karo. " +
+                    "Sir, code ke liye pehle Model Manager se Smart model download karo ya Cloud API on karo. " +
                     "Tab tak app ke Code Studio me ready templates milenge.")
                 done()
             }
@@ -456,10 +456,10 @@ object CommandEngine {
         }
 
         // ---- On-device model fallback (phone storage, koi cloud nahi) ----
-        if (LocalLLM.isReady(ctx)) {
+        if (BrainRouter.anyBrainReady(ctx)) {
             AppState.status.value = "Thinking"
             Speaker.speak(ctx, "Ji sir, soch raha hoon.")
-            LocalLLM.plan(ctx, command) { plan ->
+            BrainRouter.plan(ctx, command) { plan ->
                 if (plan != null) {
                     AppState.status.value = "Working"
                     TaskExecutor.run(ctx, plan) { ok, log ->
@@ -468,7 +468,7 @@ object CommandEngine {
                         done()
                     }
                 } else {
-                    LocalLLM.chat(ctx, command) { ans ->
+                    BrainRouter.chat(ctx, command) { ans ->
                         say(ctx, command, "LOCAL MODEL", ans ?: "Sorry sir, samajh nahi paaya.")
                         done()
                     }
@@ -477,7 +477,7 @@ object CommandEngine {
             return
         }
         say(ctx, command, "UNKNOWN",
-            "Sir, ye advance sawal hai. App ke Model Manager se Smart model download karo (phone storage me rahega, koi cloud/API key nahi), phir main aise sawal bhi samjhunga. Phone tasks ke liye bolo: help.")
+            "Sir, ye advance sawal hai. Model Manager se Smart model download karo, ya Cloud API section me apni key daal kar cloud on karo. Phone tasks ke liye bolo: help.")
         done()
     }
 

@@ -11,6 +11,7 @@ object Prefs {
     private const val NAME = "priyam"
 
     fun sp(ctx: Context) = ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
+    fun spHolder() = _ctx?.let { sp(it) }
 
     // Security layer
     var killSwitch: Boolean

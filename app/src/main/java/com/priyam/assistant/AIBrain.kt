@@ -130,6 +130,26 @@ object LocalLLM : OnDeviceBrain {
         }
     }
 
+    fun parsePlan(command: String, text: String): TaskPlan? = try {
+        val jsonStart = text.indexOf('{'); val jsonEnd = text.lastIndexOf('}')
+        if (jsonStart < 0 || jsonEnd <= jsonStart) null
+        else {
+            val stepsArray = org.json.JSONObject(text.substring(jsonStart, jsonEnd + 1))
+                .getJSONArray("steps")
+            val steps = mutableListOf<Task>()
+            for (i in 0 until stepsArray.length()) {
+                val st = stepsArray.getJSONObject(i)
+                val action = try { ActionType.valueOf(st.getString("action")) }
+                             catch (e: Exception) { continue }
+                val target = if (st.has("target") && !st.isNull("target")) st.optString("target") else null
+                val value = if (st.has("value") && !st.isNull("value")) st.optString("value") else null
+                if (target != null && Safety.isBlockedText(target)) continue
+                steps.add(Task(action, target, value, st.optString("stepDescription", "")))
+            }
+            if (steps.isEmpty()) null else TaskPlan(command, steps)
+        }
+    } catch (e: Exception) { null }
+
     /** Auto-reply draft user ke style me, on-device model se. */
     fun replyDraft(ctx: Context, sender: String, incoming: String, style: String,
                    callback: (String?) -> Unit) {

@@ -74,8 +74,8 @@ class PriyamNotificationListener : NotificationListenerService() {
         }
 
         // On-device only: model ho to tumhare style me draft, warna rule-based. Koi cloud nahi.
-        if (LocalLLM.isReady(this)) {
-            LocalLLM.replyDraft(this, sender, text, Prefs.replyStyle) { reply ->
+        if (BrainRouter.anyBrainReady(this)) {
+            BrainRouter.replyDraft(this, sender, text, Prefs.replyStyle) { reply ->
                 deliver(sbn, pkg, sender, text, reply ?: ruleReply(text), replyAction)
             }
         } else {
