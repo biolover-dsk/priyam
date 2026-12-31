@@ -334,7 +334,13 @@ fun ModelManagerSection() {
                 Text(option.note, color = TextDim, fontSize = 11.sp)
                 HudButton("Download karo (${ModelManager.fmt(option.approxBytes)})",
                     Modifier.fillMaxWidth()) {
-                    ModelDownloader.download(ctx, option) { _, m -> msg = m; refresh++ }
+                    val free = ModelManager.freeSpaceBytes(ctx)
+                    if (free in 0 until 4_000_000_000L) {
+                        msg = "Warning sir: phone me sirf ${ModelManager.fmt(free)} free hai. " +
+                            "Model + temp ke liye kam se kam 4 GB free rakho, pehle kuch delete karo."
+                    } else {
+                        ModelDownloader.download(ctx, option) { _, m -> msg = m; refresh++ }
+                    }
                 }
             }
         }
@@ -351,7 +357,7 @@ fun ModelManagerSection() {
             }
         }
         if (msg.isNotBlank()) Text(msg, color = Cyan, fontSize = 12.sp)
-        Text("Note: 3B model zyada smart hai lekin slow chalega aur lambe use par phone garam/throttle ho sakta hai. 1.5B daily use ke liye best hai.",
+        Text("Note: Smart 3B default hai (tumhari choice). Context 2048-4096 rakha jaayega taaki RAM/heat control me rahe; kill switch/idle par model unload hoga. Lambe use par phone garam/throttle ho sakta hai — tab 1.5B fallback use karo. Background auto-reply model ko permanently loaded nahi rakhega.",
             color = TextDim, fontSize = 11.sp)
     }
 }

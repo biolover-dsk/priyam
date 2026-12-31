@@ -41,18 +41,18 @@ object ModelCatalog {
     // Official Qwen Hugging Face repos se verified file names/sizes (2026-12-31 check).
     val options = listOf(
         ModelOption(
-            id = "qwen25-15b", title = "Qwen2.5 1.5B (Fast, recommended)",
-            fileName = "qwen2.5-1.5b-instruct-q4_k_m.gguf",
-            url = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
-            approxBytes = 1_120_000_000L,
-            note = "~1.1 GB storage, ~1.2 GB RAM. Redmi Note 14 Pro par fast chalega."
-        ),
-        ModelOption(
-            id = "qwen25-3b", title = "Qwen2.5 3B (Smarter, slower)",
+            id = "qwen25-3b", title = "Qwen2.5 3B Smart (DEFAULT — tumhari choice)",
             fileName = "qwen2.5-3b-instruct-q4_k_m.gguf",
             url = "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf",
             approxBytes = 2_104_932_768L,
-            note = "~2.1 GB storage, ~2.9 GB RAM. Zyada smart, lekin slow + phone garam ho sakta hai."
+            note = "~2.1 GB storage, ~2.9 GB RAM. Sabse smart jawab, reply thoda slow. Phone tasks phir bhi instant rahenge (fast local engine pehle chalta hai)."
+        ),
+        ModelOption(
+            id = "qwen25-15b", title = "Qwen2.5 1.5B (Fast fallback)",
+            fileName = "qwen2.5-1.5b-instruct-q4_k_m.gguf",
+            url = "https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf",
+            approxBytes = 1_120_000_000L,
+            note = "~1.1 GB storage, ~1.2 GB RAM. Agar smart model slow/garam lage ya storage kam ho to ye fallback hai."
         )
     )
 }

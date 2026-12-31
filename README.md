@@ -31,8 +31,8 @@ sab official Android permissions hain jo user khud allow karta hai.
   Default **OFF**, contact allowlist khaali = kisi ko reply nahi. Draft/Confirm
   ya Auto mode, apna reply style, rate-limit, loop-prevention, har reply audit log me.
   Part 1 me rule-based replies; Part 2 me on-device model tumhare style me likhega.
-- **Model Manager**: Qwen2.5 1.5B (~1.1 GB, fast, recommended) ya 3B (~2.1 GB,
-  smarter lekin slow) official Qwen Hugging Face repo se phone storage me download
+- **Model Manager**: Qwen2.5 3B Smart (~2.1 GB, DEFAULT — user ki choice, reply thoda slow)
+  ya 1.5B (~1.1 GB, fast fallback) official Qwen Hugging Face repo se phone storage me download
   (progress, resume, cancel, GGUF verify), ya phone storage se apni `.gguf` import.
   Storage usage + free space + delete controls.
 - **Image Studio (local, face-safe)**: photo filters/enhance (brightness/contrast/
@@ -53,7 +53,9 @@ sab official Android permissions hain jo user khud allow karta hai.
   koi official auto-send API nahi hai.
 - On-device AI image generation baad ka part hai (phone par heavy/slow hai,
   face-preservation mushkil hai). Koi cloud image gen nahi hoga.
-- 3B model lambe use par phone garam/throttle kar sakta hai. 1.5B daily best hai.
+- 3B smart model default hai; lambe use par phone garam/throttle kar sakta hai,
+  isliye context 2048-4096, kill-switch/idle par model unload, aur 1.5B fallback rakha hai.
+  Phone tasks hamesha fast local engine se instant rahenge; model sirf chat/planning/auto-reply ke liye.
 - Final send/call button hamesha tumhare haath me rehta hai (security design).
 
 ## Phone setup
@@ -62,7 +64,7 @@ sab official Android permissions hain jo user khud allow karta hai.
    No restrictions, "Display pop-up windows while running in background" ON.
 3. Offline Hindi voice: Settings → Google → Voice → Offline speech recognition → Hindi.
 4. "Start Priyam" dabao, bolo: **"Priyam"** → "Ji sir" → **"WhatsApp kholo"**.
-5. Model Manager se 1.5B model download karo (Wi-Fi par, ~1.1 GB).
+5. Model Manager se Smart 3B model download karo (Wi-Fi par, ~2.1 GB, kam se kam 4 GB free rakho).
 
 ## College demo script (order me bolo)
 1. "Priyam" → "Ji sir" → "WhatsApp kholo aur phir scroll karo" (multi-step)
