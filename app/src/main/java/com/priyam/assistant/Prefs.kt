@@ -53,6 +53,13 @@ object Prefs {
         get() = _ctx?.let { sp(it).getString("ar_style", "Hinglish, short, friendly, bhai wala tone. Example: haan bhai bol, main abhi busy hoon thodi der me reply karta hoon") ?: "" } ?: ""
         set(v) { _ctx?.let { sp(it).edit().putString("ar_style", v).apply() } }
 
+    var userName: String
+        get() = _ctx?.let { sp(it).getString("user_name", "Shubham") ?: "Shubham" } ?: "Shubham"
+        set(v) { _ctx?.let { sp(it).edit().putString("user_name", v).apply() } }
+    var chatSpeak: Boolean // chat ke jawab bol kar bhi sunaye
+        get() = _ctx?.let { sp(it).getBoolean("chat_speak", false) } ?: false
+        set(v) { _ctx?.let { sp(it).edit().putBoolean("chat_speak", v).apply() } }
+
     private var _ctx: Context? = null
     fun init(ctx: Context) { _ctx = ctx.applicationContext; AppState.kill.value = killSwitch }
 
@@ -92,6 +99,10 @@ object AppState {
     val auditVersion = mutableStateOf(0)
     val pendingLabel = mutableStateOf<String?>(null)
     val wakePulse = mutableStateOf(0) // wake word par badhta hai — in-app orb entrance trigger
+    val heardLive = mutableStateOf("") // jo abhi sunai de raha hai (partial text)
+    val voiceState = mutableStateOf("Band hai") // Sun rahi hoon / Mic band hai / Dobara jod rahi hoon
+    val micLevel = mutableStateOf(0f) // 0..1 waveform ke liye
+    val chatDraft = mutableStateOf("") // chat se voice command aaye to yahan
 }
 
 /** Sensitive action confirmation queue — voice "haan" ya UI button se confirm hota hai. */

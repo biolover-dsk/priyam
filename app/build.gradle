@@ -11,8 +11,8 @@ android {
         applicationId "com.priyam.assistant"
         minSdk 26
         targetSdk 34
-        versionCode 3
-        versionName "2.0-priyam-ai"
+        versionCode 4
+        versionName "3.0-priyam-ai"
     }
 
     buildFeatures {
@@ -55,4 +55,6 @@ dependencies {
 
     // Sirf model download ke liye (brain on-device hai, koi cloud nahi)
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    // Offline wake-word kaan (Vosk, Apache-2.0) — model alag se download hota hai
+    implementation 'com.alphacephei:vosk-android:0.3.75'
 }

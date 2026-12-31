@@ -118,6 +118,35 @@ object CommandEngine {
             AgentEngine.cancel(); done(); return
         }
 
+        // ---- Image banao (voice se on-device generation) ----
+        if ((c.contains("image banao") || c.contains("photo banao") ||
+                c.contains("tasveer banao") || c.contains("image bana") ||
+                c.contains("photo bana")) && c.length > 12) {
+            val imgPrompt = command
+                .replace(Regex("(?i).*(image|photo|tasveer) (banao|bana do|bana)\\s*"), "")
+                .trim().ifBlank { command }
+            val guard = ImagePromptGuard.blockedReason(imgPrompt)
+            if (guard != null) { say(ctx, command, "IMAGE BLOCKED", guard); done(); return }
+            if (!ImageEngine.isReady(ctx)) {
+                say(ctx, command, "IMAGE MODEL NAHI",
+                    "Sir, pehle Studio screen se image model download karo, 1.63 GB hai, Wi-Fi par. Phir image bana dungi.")
+                done(); return
+            }
+            say(ctx, command, "IMAGE GEN", "Ji sir, image bana rahi hoon. Thoda time lagega, app khula rakho.")
+            ImageEngine.generate(ctx,
+                "$imgPrompt, realistic photo, highly detailed, sharp focus, professional lighting",
+                "blurry, low quality, distorted, deformed",
+                512, 512, 6, 1.5f, -1L) { bmp, err ->
+                if (bmp != null) {
+                    val saved = MediaStudio.saveImage(ctx, bmp)
+                    Speaker.speak(ctx, if (saved != null)
+                        "Ho gaya sir, image gallery me save kar di hai."
+                        else "Image ban gayi sir, par gallery me save nahi hui.")
+                } else Speaker.speak(ctx, err ?: "Sir, image nahi ban payi.")
+            }
+            done(); return
+        }
+
         // ---- Kill / pause / resume ----
         if (c.contains("band ho ja") || c.contains("pause") || c.contains("ruk ja") || c == "stop") {
             Prefs.killSwitch = true; Speaker.stop(); LocalLLM.unload(ctx)

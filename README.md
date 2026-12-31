@@ -9,7 +9,12 @@ Redmi Note 14 Pro (HyperOS) ke liye banaya gaya. Koi security bypass nahi —
 sab official Android permissions hain jo user khud allow karta hai.
 
 
-## Design (v2 — SP Docs style, colourful + animated)
+## Design (v3 — professional multi-screen, SP Docs style)
+- **Bottom navigation, 5 screens**: Home (orb/status/quick actions), Chat
+  (bubbles, photo/document attach, chat history), Studio (Image/Video/Code
+  sub-tabs), Agent (tasks/auto-reply/audit), Settings/Account (profile,
+  models, cloud, memory, permissions + mic test, security). Har cheez apni
+  screen par — ek lambi scroll page nahi. Animated screen transitions.
 - **App logo/branding**: "Priyam AI" naam, gradient (violet→pink→cyan) adaptive
   launcher icon — stylized "P", orb ring, sparkle. Wahi logo splash + header me.
 - **Splash screen**: logo animation ke saath "Priyam AI — Ji sir, main haazir hoon".
@@ -18,12 +23,38 @@ sab official Android permissions hain jo user khud allow karta hai.
   Sun rahi hoon..."). "Display over other apps" permission ON ho to dusri app
   ke upar bhi aati hai; permission na ho to app ke andar orb dikhta hai aur
   permission checklist guide karti hai — crash kabhi nahi.
-- **Colourful sections**: Agent, Brain/Model, Cloud API, Seekhna/Memory, Code,
-  Image, Video, Auto-Reply, Security, Storage — har section ka apna gradient
-  rang + icon, tiles tap karne par smooth scroll, staggered entrance, press
-  animation, animated status pill, permission checkmarks, download progress.
+- **Colourful sections**: har section ka apna gradient rang + icon, tiles tap
+  karne par screen khulti hai, staggered entrance, press animation, animated
+  status pill, permission checkmarks, download progress.
 - **UI sound**: halki wake/success/tap awaaz, header me ON/OFF switch.
 - Animations battery-friendly hain (orb ~30fps overlay, hidden hote hi band).
+
+## Voice — Shree jaisi lagataar sunna, bina beep (v3)
+- **Wake (offline, beep-free)**: Vosk small Hindi model (~44 MB, Settings se
+  ek baar download, alphacephei.com official) phone ke andar lagataar
+  "Priyam" sunta hai. Awaaz phone se bahar nahi jaati, mic beep nahi aati.
+- **Command**: wake ke baad SpeechRecognizer hi-IN partial results ke saath
+  (live suna hua text screen par), beep muted; fail ho to Vosk se hi command.
+- Priyam khud bol rahi ho to mic pause — apni awaaz par trigger nahi hoti.
+- Voice model na ho to fixed SpeechRecognizer loop: beep suppression,
+  exponential backoff, offline fail ho to online fallback (UI me saaf likha).
+- Settings me **Mic Test**: live suna hua text + level meter.
+- Hamesha sunne se thodi battery lagegi; foreground notification hamesha
+  dikhti hai taaki pata rahe mic ON hai. Kill switch/Stop mic pura band karta hai.
+
+## Chat + History + Attach (v3)
+- Chat bubbles (user right, Priyam left logo ke saath), typing animation,
+  timestamps, tap = copy. Input bar: text, mic, send, + attach, camera.
+- **Attach sach me padhti hai**: TXT/MD/CSV/JSON/code file ka pura text
+  brain ko jaata hai ("is document ka summary do" chalega). PDF: page count +
+  pehle page ki jhalak (andar ka text seedha nahi padh sakti — app sach bolti
+  hai). Photo: preview + Image Studio edit; photo me kya hai ye Cloud vision
+  se tabhi jab user ne apni Cloud API set ki ho.
+- **Chat history**: multiple conversations, New Chat, history list (title,
+  date, preview), open/rename/delete, search. Phone me hi save, restart par
+  bhi rehti hai. Private mode ON ho to save nahi hoti.
+- Chat se command bhi chalta hai ("WhatsApp kholo"), jawab Phone/Cloud/Auto
+  brain mode se. Chat jawab bolne ka toggle Settings me hai.
 
 ## Sir ka theme: pehle todo, phir jodo
 - **Risk**: Accessibility permission se koi bhi app har screen padh sakta hai,
@@ -100,12 +131,23 @@ Styles: Realistic Photo, Portrait, Anime, Poster, Product, Nature, Architecture,
 Logo/Icon, Wallpaper. Controls: prompt (Hinglish, local brain se enhance),
 negative prompt, size/aspect, Fast/Balanced/Quality, seed, Face Preserve
 (apni photo edit me chehra nahi badlega), edit strength, prompt history.
-**Honest status**: diffusion runtime/model module abhi verified route se jodna
-baaki hai (SD1.5/LCM/Turbo-class quantized ~2-4 GB module chahiye, sahi Android
-runtime ke saath). Isliye app fake image nahi deta aur cloud image API use nahi
-karta — UI + prompt system + local photo editing ready hai, generation module
-agla step hai. Phone par realistic generation slow hogi (minutes), garam hoga,
-charger recommended, 512px default, ek time par ek heavy model.
+**Engine (v3, asli)**: stable-diffusion.cpp (leejet, open source, pinned
+commit 400a530, user ki permission se joda gaya) CPU arm64, alag
+`libpriyam_image.so` me. **Model**: DreamShaper-7 LCM Q4_0 GGUF
+(`dreamshaper-7-lcm-q4_0.gguf`, 1.63 GB, Hugging Face
+`darkmaniac7/TokForge-DreamShaper-LCM-GGUF-q4`; base Lykon/dreamshaper-7 +
+LCM-LoRA). License: CreativeML OpenRAIL-M + Lykon terms (model/merges bechna
+mana hai) — personal/college use ke liye. Model APK me nahi hai; Studio se
+Wi-Fi par ek baar download (progress/resume/cancel/delete, SAF import bhi).
+Settings: sampler/scheduler `lcm`, Fast 4 steps/cfg 1.0, Balanced 6/1.5,
+Quality 8/1.5, 512 default (Portrait 512x768, Landscape 768x512), seed,
+per-step progress + asli cancel, gallery save/share. Apni photo par img2img
+Face Preserve (strength kam = chehra zyada bachega). Voice se bhi:
+"Priyam, image banao ek gaon sunset par".
+**Speed estimate (andaaz, phone test baaki)**: 512px LCM 6-step CPU par
+minutes-order lagega aur phone garam hoga — charger lagakar, Fast se shuru
+karo. Generation se pehle brain model unload hota hai (ek heavy model RAM me).
+Koi cloud image API nahi, koi fake image nahi.
 Priyam illegal/harmful kaam nahi karti; baaki sab styles aur edits allowed hain.
 
 ## Agent Mode — Plan, Execute, Verify, Retry
@@ -166,8 +208,10 @@ account se katega; OFF par sab phone me hi rahega. Key kabhi log/export nahi hot
 7. Model Manager dikhao: "Brain phone ke storage me hai, cloud zero hai."
 
 ## Part 2 / 3 ledger
-- **Part 2**: Porcupine offline wake word, offline speech module, advanced video edit
-  (effects/captions), on-device image enhance models.
+- **Done in v3**: Vosk offline wake word (beep-free), on-device image
+  generation (DreamShaper LCM), multi-screen layout + chat/history/attach.
+- **Part 2**: advanced video edit (effects/captions), on-device image
+  enhance/upscale models, PDF text extraction.
 - **Part 3**: face-preserving on-device image edit research, report/PPT/viva
   (college, branch, guide, submission date chahiye).
 

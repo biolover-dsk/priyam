@@ -22,13 +22,15 @@ object ModelDownloader {
     private val client = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
 
-    fun download(ctx: Context, option: ModelOption, onDone: (Boolean, String) -> Unit) {
+    fun download(ctx: Context, option: ModelOption, onDone: (Boolean, String) -> Unit,
+                 targetDir: java.io.File? = null, makeActive: Boolean = true) {
         if (downloading) { onDone(false, "Pehle se download chal raha hai"); return }
         downloading = true; cancelRequested = false; progressPercent = 0
         statusText = "Download shuru: ${option.title}"
         thread {
-            val partFile = File(ModelManager.modelsDir(ctx), option.fileName + ".part")
-            val finalFile = File(ModelManager.modelsDir(ctx), option.fileName)
+            val dir = (targetDir ?: ModelManager.modelsDir(ctx)).apply { mkdirs() }
+            val partFile = File(dir, option.fileName + ".part")
+            val finalFile = File(dir, option.fileName)
             try {
                 val existing = if (partFile.exists()) partFile.length() else 0L
                 val req = Request.Builder().url(option.url).apply {
@@ -70,7 +72,7 @@ object ModelDownloader {
                     }
                     if (finalFile.exists()) finalFile.delete()
                     partFile.renameTo(finalFile)
-                    ModelManager.setActive(ctx, finalFile.name)
+                    if (makeActive) ModelManager.setActive(ctx, finalFile.name)
                     Prefs.audit(ctx, "Model Manager", "Download ${option.title}",
                         "${ModelManager.fmt(finalFile.length())} phone storage me")
                     finish(true, "Model ready hai sir: ${option.title} (${ModelManager.fmt(finalFile.length())})", onDone)
@@ -89,7 +91,8 @@ object ModelDownloader {
     fun cancel() { cancelRequested = true }
 
     /** SAF se chuni hui .gguf file ko app storage me copy karo. */
-    fun importFromUri(ctx: Context, uri: Uri, onDone: (Boolean, String) -> Unit) {
+    fun importFromUri(ctx: Context, uri: Uri, onDone: (Boolean, String) -> Unit,
+                      targetDir: java.io.File? = null, makeActive: Boolean = true) {
         thread {
             try {
                 var name = "imported-model.gguf"
@@ -98,7 +101,7 @@ object ModelDownloader {
                     if (idx >= 0 && c.moveToFirst()) name = c.getString(idx) ?: name
                 }
                 if (!name.lowercase().endsWith(".gguf")) name += ".gguf"
-                val dest = File(ModelManager.modelsDir(ctx), name)
+                val dest = File((targetDir ?: ModelManager.modelsDir(ctx)).apply { mkdirs() }, name)
                 ctx.contentResolver.openInputStream(uri)?.use { ins ->
                     FileOutputStream(dest).use { out -> ins.copyTo(out, 256 * 1024) }
                 } ?: throw Exception("File khul nahi payi")
@@ -108,7 +111,7 @@ object ModelDownloader {
                         .post { onDone(false, "Ye valid GGUF model nahi hai") }
                     return@thread
                 }
-                ModelManager.setActive(ctx, dest.name)
+                if (makeActive) ModelManager.setActive(ctx, dest.name)
                 Prefs.audit(ctx, "Model Manager", "Import $name", ModelManager.fmt(dest.length()))
                 android.os.Handler(android.os.Looper.getMainLooper())
                     .post { onDone(true, "Model import ho gaya: $name (${ModelManager.fmt(dest.length())})") }

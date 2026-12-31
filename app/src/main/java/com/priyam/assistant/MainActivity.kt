@@ -63,23 +63,23 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize(), color = Bg) {
                     var splash by remember { mutableStateOf(true) }
                     LaunchedEffect(Unit) { delay(1750); splash = false }
-                    if (splash) SplashScreen() else HudScreen()
+                    if (splash) SplashScreen() else AppShell()
                 }
             }
         }
     }
 }
 
-private fun isAccessibilityOn(ctx: Context): Boolean {
+fun isAccessibilityOn(ctx: Context): Boolean {
     val enabled = Settings.Secure.getString(ctx.contentResolver,
         Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
     return enabled.contains(ctx.packageName)
 }
-private fun isNotifAccessOn(ctx: Context): Boolean {
+fun isNotifAccessOn(ctx: Context): Boolean {
     val enabled = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners") ?: return false
     return enabled.contains(ctx.packageName)
 }
-private fun hasPerm(ctx: Context, perm: String) =
+fun hasPerm(ctx: Context, perm: String) =
     ContextCompat.checkSelfPermission(ctx, perm) == PackageManager.PERMISSION_GRANTED
 
 @Composable
@@ -195,317 +195,6 @@ fun PermRow(label: String, ok: Boolean, risk: String, onFix: () -> Unit) {
 }
 
 @Composable
-fun HudScreen() {
-    val ctx = LocalContext.current
-    var tick by remember { mutableStateOf(0) }
-    LaunchedEffect(Unit) { while (true) { delay(1500); tick++ } }
-    @Suppress("UNUSED_EXPRESSION") tick // live refresh trigger
-
-    val status = AppState.status.value
-    val kill = AppState.kill.value
-    var typed by remember { mutableStateOf("") }
-
-    val micLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            Prefs.killSwitch = false
-            ContextCompat.startForegroundService(ctx, Intent(ctx, PriyamVoiceService::class.java))
-            Speaker.speak(ctx, "Ji sir, main sun raha hoon. Priyam bolkar bulao.")
-        }
-    }
-    val contactsLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()) {}
-
-    val scrollState = rememberScrollState()
-    val scope = rememberCoroutineScope()
-    val sectionY = remember { mutableStateMapOf<String, Int>() }
-    fun goTo(key: String) { scope.launch { scrollState.animateScrollTo(sectionY[key] ?: 0) } }
-    var soundOn by remember { mutableStateOf(Prefs.soundOn) }
-
-    Column(
-        modifier = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(PriyamColors.Bg2, Bg)))
-            .verticalScroll(scrollState).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // ---------- Header + Priyam appearance ----------
-        Stagger(0) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PriyamLogo(size = 54.dp, animated = true)
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text("Priyam AI", color = TextMain, fontSize = 30.sp,
-                            fontWeight = FontWeight.ExtraBold)
-                        Text("Tumhari personal Jarvis • Phone + Cloud",
-                            color = TextDim, fontSize = 12.sp)
-                    }
-                }
-                Spacer(Modifier.height(10.dp))
-                StatusPill(status, kill)
-                Spacer(Modifier.height(6.dp))
-                // Wake par orb stylish entrance ke saath bada hota hai
-                val wake = AppState.wakePulse.value
-                var orbScale by remember { mutableStateOf(1f) }
-                LaunchedEffect(wake) {
-                    if (wake > 0) { orbScale = 1.18f; delay(650); orbScale = 1f }
-                }
-                val animatedOrbScale by animateFloatAsState(orbScale,
-                    tween(500, easing = FastOutSlowInEasing), label = "wakeOrb")
-                Box(
-                    modifier = Modifier.graphicsLayer {
-                        scaleX = animatedOrbScale; scaleY = animatedOrbScale
-                    },
-                    contentAlignment = Alignment.Center
-                ) {
-                    PriyamOrb(status = status, kill = kill, size = 190.dp)
-                }
-                val jiSirAlpha by animateFloatAsState(
-                    if (status == "Listening" || status == "Working") 1f else 0.55f,
-                    tween(500), label = "jiSir")
-                Text(
-                    when {
-                        kill -> "Ruki hui hoon sir"
-                        status == "Listening" -> "Ji sir, sun rahi hoon..."
-                        status == "Thinking" -> "Ji sir, soch rahi hoon..."
-                        status == "Working" -> "Ji sir, kaam kar rahi hoon..."
-                        else -> "\"Priyam\" bolo, main haazir ho jaungi"
-                    },
-                    color = Cyan, fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.graphicsLayer { alpha = jiSirAlpha })
-                Spacer(Modifier.height(6.dp))
-                if (AppState.lastHeard.value.isNotBlank())
-                    Text("Suna: ${AppState.lastHeard.value}", color = TextDim, fontSize = 12.sp)
-                if (AppState.lastReply.value.isNotBlank())
-                    Text("Priyam: ${AppState.lastReply.value}", color = TextMain, fontSize = 13.sp)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("UI Sound", color = TextDim, fontSize = 12.sp)
-                    Spacer(Modifier.width(8.dp))
-                    Switch(checked = soundOn, onCheckedChange = {
-                        soundOn = it; Prefs.soundOn = it; if (it) SoundFx.wake()
-                    })
-                    Spacer(Modifier.width(14.dp))
-                    Text(if (PriyamOverlay.canShow(ctx)) "Screen par aana: ON"
-                         else "Screen par aana: Overlay permission chahiye",
-                        color = if (PriyamOverlay.canShow(ctx)) Green else Amber, fontSize = 11.sp)
-                }
-            }
-        }
-
-        // ---------- Colourful section tiles (SP Docs style) ----------
-        Stagger(1) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Sab Sections", color = TextMain, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                val tiles = listOf(
-                    listOf(
-                        Triple("agent", "▶", "Agent Mode"), Triple("model", "◉", "Brain / Model")),
-                    listOf(
-                        Triple("cloud", "☁", "Cloud API"), Triple("memory", "♥", "Seekhna / Memory")),
-                    listOf(
-                        Triple("code", "</>", "Code Studio"), Triple("image", "▣", "Image Studio")),
-                    listOf(
-                        Triple("video", "🎬", "Video Studio"), Triple("reply", "✉", "Auto-Reply")),
-                    listOf(
-                        Triple("security", "⛨", "Security"), Triple("audit", "⚙", "Storage / Settings"))
-                )
-                val subs = mapOf(
-                    "agent" to "Plan, kaam, verify, retry",
-                    "model" to "Ultra Pack, phone wala dimaag",
-                    "cloud" to "API daalo, cloud par chalao",
-                    "memory" to "Yaadein, style, routine",
-                    "code" to "Coding banao, chalao, save karo",
-                    "image" to "Photo edit + AI image",
-                    "video" to "Trim, frame, edit",
-                    "reply" to "WhatsApp background reply",
-                    "security" to "Risk, fix, confirmation",
-                    "audit" to "Audit log + storage"
-                )
-                val cols = listOf(
-                    PriyamColors.Violet to PriyamColors.Pink,
-                    PriyamColors.Cyan to PriyamColors.Blue,
-                    PriyamColors.Blue to PriyamColors.Teal,
-                    PriyamColors.Pink to PriyamColors.Orange,
-                    PriyamColors.Green to PriyamColors.Teal,
-                    PriyamColors.Orange to PriyamColors.Pink,
-                    PriyamColors.Red to PriyamColors.Orange,
-                    PriyamColors.Teal to PriyamColors.Green,
-                    PriyamColors.Amber to PriyamColors.Orange,
-                    PriyamColors.Violet to PriyamColors.Cyan
-                )
-                var tileIndex = 0
-                tiles.forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.fillMaxWidth()) {
-                        row.forEach { (key, icon, title) ->
-                            val (a, b) = cols[tileIndex++ % cols.size]
-                            SectionTile(icon, title, subs[key] ?: "", a, b,
-                                Modifier.weight(1f)) { goTo(key) }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Pending confirmation
-        AppState.pendingLabel.value?.let { label ->
-            SectionCard("Confirmation chahiye", "!", PriyamColors.Amber, PriyamColors.Orange, "Security — tumhari haan ke bina nahi hoga") {
-                Text(label, color = Amber, fontSize = 14.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HudButton("Haan, kar do", Modifier.weight(1f), Green) {
-                        SoundFx.success()
-                        val r = PendingConfirm.confirm() ?: ""
-                        Speaker.speak(ctx, r)
-                        Prefs.audit(ctx, "UI confirm", label, r)
-                    }
-                    HudButton("Nahi, cancel", Modifier.weight(1f), Red) {
-                        SoundFx.error()
-                        PendingConfirm.clear()
-                        Speaker.speak(ctx, "Cancel kar diya sir.")
-                        Prefs.audit(ctx, "UI cancel", label, "cancelled")
-                    }
-                }
-            }
-        }
-
-        // Start / Stop / Kill
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            HudButton(if (PriyamVoiceService.running) "Voice ON hai" else "▶ Start Priyam",
-                Modifier.weight(1f), CyanDim) {
-                if (hasPerm(ctx, Manifest.permission.RECORD_AUDIO)) {
-                    Prefs.killSwitch = false
-                    ContextCompat.startForegroundService(ctx, Intent(ctx, PriyamVoiceService::class.java))
-                    Speaker.speak(ctx, "Ji sir, main sun raha hoon.")
-                } else micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            }
-            HudButton("■ Stop Voice", Modifier.weight(1f), Color(0xFF334155)) {
-                PriyamOverlay.hide()
-                ctx.stopService(Intent(ctx, PriyamVoiceService::class.java))
-                AppState.status.value = "Idle"
-            }
-        }
-        HudButton(if (kill) "KILL SWITCH ON hai — Resume karo" else "⛔ KILL SWITCH (sab turant roko)",
-            Modifier.fillMaxWidth(), if (kill) Green else Red) {
-            Prefs.killSwitch = !kill
-            if (!kill) { Speaker.stop(); PendingConfirm.clear(); LocalLLM.unload(ctx); PriyamOverlay.hide(); AppState.status.value = "Paused" }
-            else AppState.status.value = "Listening"
-            Prefs.audit(ctx, "UI", "Kill switch", if (!kill) "ON" else "OFF")
-        }
-
-        // Typed command fallback
-        SectionCard("Command likh kar do", "⌨", PriyamColors.Cyan, PriyamColors.Blue, "Voice ka backup") {
-            OutlinedTextField(value = typed, onValueChange = { typed = it },
-                label = { Text("e.g. WhatsApp kholo / torch on karo") },
-                modifier = Modifier.fillMaxWidth(), singleLine = false)
-            HudButton("Execute karo", Modifier.fillMaxWidth()) {
-                if (typed.isNotBlank()) { CommandEngine.handle(ctx, typed); typed = "" }
-            }
-            Text("Try karo: \"YouTube par arijit singh search karo\" • \"screenshot lo\" • " +
-                "\"screen padho\" • \"battery kitni hai\" • \"WhatsApp kholo aur phir scroll karo\"",
-                color = TextDim, fontSize = 11.sp)
-        }
-
-        // ---------- Permissions ----------
-        SectionCard("Permissions", "✓", PriyamColors.Green, PriyamColors.Teal, "Sab official, tumhare haath me") {
-            PermRow("Accessibility (Hands)", isAccessibilityOn(ctx),
-                "Risk: screen padh/click/type kar sakta hai. Fix: confirmation + audit + kill switch.") {
-                ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
-            PermRow("Notification Access", isNotifAccessOn(ctx),
-                "Risk: WhatsApp messages padh sakta hai. Fix: auto-reply OFF + allowlist default-deny.") {
-                ctx.startActivity(Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
-            PermRow("Microphone", hasPerm(ctx, Manifest.permission.RECORD_AUDIO),
-                "Wake word + command sunne ke liye. Offline recognition prefer hota hai.") {
-                micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            }
-            PermRow("Contacts (call by name)", hasPerm(ctx, Manifest.permission.READ_CONTACTS),
-                "Sirf number dhundhne ke liye, data phone se bahar nahi jaata.") {
-                contactsLauncher.launch(Manifest.permission.READ_CONTACTS)
-            }
-            PermRow("Display over other apps", Settings.canDrawOverlays(ctx),
-                "\"Priyam\" bolte hi Priyam dusri app ke upar screen par aayegi. Bina iske app ke andar hi dikhegi.") {
-                ctx.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            }
-            Text("HyperOS setup (warna background me band ho jaayega): Settings → Apps → Priyam AI → " +
-                "Autostart ON • Battery saver → No restrictions • \"Display pop-up windows while " +
-                "running in background\" ON. Offline Hindi voice ke liye: Settings → Google → " +
-                "Voice → Offline speech recognition → Hindi download karo.",
-                color = Amber, fontSize = 11.sp)
-            Text("Koi bhi permission kabhi bhi wapas le sakte ho — upar wale buttons se wahi settings khulti hain.",
-                color = TextDim, fontSize = 11.sp)
-        }
-
-        Anchor("model", sectionY) { Stagger(2) { ModelManagerSection() } }
-        Anchor("cloud", sectionY) { Stagger(3) { CloudSection() } }
-        Anchor("reply", sectionY) { Stagger(4) { AutoReplySection() } }
-        Anchor("image", sectionY) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Stagger(5) { ImageStudioSection() }
-                Stagger(6) { ImageGenSection() }
-            }
-        }
-        Anchor("video", sectionY) { Stagger(7) { VideoStudioSection() } }
-        Anchor("agent", sectionY) { Stagger(8) { AgentSection() } }
-        Anchor("memory", sectionY) { Stagger(9) { MemorySection() } }
-        Anchor("code", sectionY) { Stagger(10) { CodeStudioSection() } }
-
-        Anchor("security", sectionY) { Box(Modifier.size(1.dp)) }
-        // ---------- Security Demo ----------
-        SectionCard("Security Demo — Pehle Risk, Phir Fix", "⛨", PriyamColors.Amber, PriyamColors.Orange, "College demo section") {
-            Text("RISK: Accessibility permission milte hi ek app har app ki screen padh sakta hai, " +
-                "button click kar sakta hai, type kar sakta hai. Galat haathon me ye OTP chori, " +
-                "fake message, payment fraud tak kar sakta hai. Isi liye sir ne bola: pehle todo, phir jodo.",
-                color = TextMain, fontSize = 13.sp)
-            Text("FIX (Priyam AI me laga hai):\n" +
-                "1) Sensitive kaam (message/call) se pehle confirmation — \"Haan\" bole bina nahi hoga\n" +
-                "2) OTP / PIN / password / payment screens hamesha BLOCKED — kabhi auto nahi\n" +
-                "3) Kill switch — ek tap me voice + auto-reply + executor sab ruk jaata hai\n" +
-                "4) Audit log — har command, action, result time ke saath record\n" +
-                "5) Auto-reply allowlist default-deny — jiska naam list me nahi, use reply kabhi nahi\n" +
-                "6) Least privilege — har permission alag, kabhi bhi revoke kar sakte ho\n" +
-                "7) 100% on-device — data phone se bahar nahi, koi cloud nahi",
-                color = TextMain, fontSize = 13.sp)
-            var confirmMode by remember { mutableStateOf(Prefs.confirmMode) }
-            Text("Confirmation setting (owner ke haath me):", color = TextMain, fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold)
-            listOf(0 to "Har baar poochho", 1 to "Sirf bade kaam par poochho (default)",
-                   2 to "Kabhi mat poochho").forEach { (mode, label) ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = confirmMode == mode, onClick = {
-                        confirmMode = mode; Prefs.confirmMode = mode
-                        Prefs.audit(ctx, "UI", "Confirm mode", label)
-                    })
-                    Text(label, color = TextMain, fontSize = 13.sp)
-                }
-            }
-            if (confirmMode == 2) Text(
-                "Warning: ab message/call bina poochhe hoga. OTP/PIN/payment phir bhi hamesha rukega — " +
-                "wo phone security hai. Kill switch aur audit log phir bhi chalega.",
-                color = Red, fontSize = 12.sp)
-        }
-
-        Anchor("audit", sectionY) { Box(Modifier.size(1.dp)) }
-        // ---------- Audit log + storage ----------
-        SectionCard("Audit Log + Storage", "⚙", PriyamColors.Violet, PriyamColors.Cyan, "Har kaam ka record") {
-            @Suppress("UNUSED_EXPRESSION") AppState.auditVersion.value
-            val lines = Prefs.auditLines(ctx).take(25)
-            if (lines.isEmpty()) Text("Abhi koi record nahi hai.", color = TextDim, fontSize = 12.sp)
-            lines.forEachIndexed { i, line -> Stagger(i) { Text(line, color = TextDim, fontSize = 11.sp) } }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                HudButton("Log clear karo", Modifier.weight(1f), Color(0xFF334155)) { Prefs.clearAudit(ctx) }
-                HudButton("Drafts clear", Modifier.weight(1f), Color(0xFF334155)) { Prefs.clearDrafts(ctx) }
-            }
-            Text("App storage: ${ModelManager.fmt(ModelManager.appStorageBytes(ctx))} • " +
-                "Phone free: ${ModelManager.fmt(ModelManager.freeSpaceBytes(ctx))}",
-                color = TextDim, fontSize = 12.sp)
-        }
-        Spacer(Modifier.height(20.dp))
-    }
-}
-
-@Composable
 fun ModelManagerSection() {
     val ctx = LocalContext.current
     var msg by remember { mutableStateOf("") }
@@ -566,6 +255,41 @@ fun ModelManagerSection() {
             }
         }
         if (msg.isNotBlank()) Text(msg, color = Cyan, fontSize = 12.sp)
+        // ---- Voice (offline kaan) + Image model status ----
+        Text("Offline Kaan + Image Model", color = Cyan,
+            fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        val voiceReady = VoiceModel.isInstalled(ctx)
+        Text(if (voiceReady) "Offline kaan ready hai — Priyam bina beep, bina internet sunegi."
+             else "Offline kaan model nahi hai (44 MB). Download karo, phir mic beep " +
+                 "band ho jayegi aur Priyam lagataar sunegi, awaaz phone se bahar nahi jayegi.",
+            color = if (voiceReady) Green else Amber, fontSize = 12.sp)
+        if (VoiceModel.downloading.value) {
+            val vp by animateFloatAsState(
+                (VoiceModel.progress.value.coerceAtLeast(0)) / 100f,
+                tween(500), label = "voiceDl")
+            LinearProgressIndicator(progress = { vp },
+                modifier = Modifier.fillMaxWidth().height(10.dp)
+                    .clip(RoundedCornerShape(50)),
+                color = PriyamColors.Pink,
+                trackColor = PriyamColors.Violet.copy(alpha = 0.25f))
+            Text(VoiceModel.status.value, color = TextMain, fontSize = 12.sp)
+        } else if (!voiceReady) {
+            HudButton("Offline kaan download karo (44 MB)",
+                Modifier.fillMaxWidth(), Green) {
+                VoiceModel.download(ctx) { _, m -> msg = m; refresh++ }
+            }
+        } else {
+            HudButton("Voice model delete karo", Modifier.fillMaxWidth(),
+                Color(0xFF334155)) {
+                VoiceModel.delete(ctx); msg = VoiceModel.status.value; refresh++
+            }
+        }
+        val imgModel = ImageEngine.modelFile(ctx)
+        Text(if (imgModel != null)
+                "Image model ready: ${imgModel.name} (${ModelManager.fmt(imgModel.length())}) — Studio screen se image banao."
+             else "Image model nahi hai — Studio screen se 1.63 GB download karo (Wi-Fi).",
+            color = if (imgModel != null) Green else Amber, fontSize = 12.sp)
+
         Text("ULTRA PACK (total ~10 GB tak phone storage, modular)", color = Cyan,
             fontWeight = FontWeight.Bold, fontSize = 14.sp)
         Text("Ek bada 10 GB model nahi hoga — phone me 8 GB RAM hai, wo fit hi nahi hoga. " +
@@ -574,9 +298,9 @@ fun ModelManagerSection() {
         val modules = listOf(
             Triple("Smart Brain 3B", "Chat, planning, smart reply — ~2.1 GB", "Part 1: download ready (upar)"),
             Triple("Fast Brain 1.5B", "Quick/background reply, fallback — ~1.1 GB", "Part 1: download ready (upar)"),
-            Triple("Offline Hindi/English Speech", "Bina internet voice samajhna — ~0.5-1 GB (estimate)", "Part 2"),
+            Triple("Offline Kaan (Vosk Hindi)", "Bina beep, bina internet Priyam sunna — ~44 MB", "Part 1: download ready (neeche)"),
             Triple("Wake-word + Voice Assets", "Priyam/Shree sunna, local awaaz — chhota", "Part 1/2"),
-            Triple("Image Modules", "Background remove, enhance/upscale, baad me diffusion — ~2-4 GB (estimate)", "Part 2/3"),
+            Triple("Image Model (DreamShaper LCM)", "Realistic image phone ke andar — 1.63 GB", "Part 1: Studio se download"),
             Triple("Video/Caption Modules", "Auto captions, smart cuts — ~0.5-1 GB (estimate)", "Part 2/3"),
             Triple("Local Memory + Documents", "Tumhari baatein/files ka index, phone me hi — use ke saath badhega", "Part 2"),
             Triple("Experimental 7B Brain", "~4.5 GB storage. Bahut slow, garam, dusri apps band karni padengi, background me kill ho sakta hai. Default nahi hai.", "Future optional")
@@ -942,7 +666,7 @@ object ImagePromptGuard {
 fun ImageGenSection() {
     val ctx = LocalContext.current
     var prompt by remember { mutableStateOf("") }
-    var negative by remember { mutableStateOf("blurry, low quality, distorted") }
+    var negative by remember { mutableStateOf("blurry, low quality, distorted, deformed, ugly") }
     var style by remember { mutableStateOf("Realistic Photo") }
     var size by remember { mutableStateOf("Square 512") }
     var quality by remember { mutableStateOf("Balanced") }
@@ -951,18 +675,90 @@ fun ImageGenSection() {
     var strength by remember { mutableStateOf(0.45f) }
     var msg by remember { mutableStateOf("") }
     var enhanced by remember { mutableStateOf("") }
-    SectionCard("AI Image Generation", "✦", PriyamColors.Pink, PriyamColors.Violet, "Realistic image • Ultra Pack module") {
+    var result by remember { mutableStateOf<Bitmap?>(null) }
+    var initPhoto by remember { mutableStateOf<Bitmap?>(null) }
+    var refresh by remember { mutableStateOf(0) }
+    @Suppress("UNUSED_EXPRESSION") refresh
+    var elapsedSec by remember { mutableStateOf(0) }
+    val generating = ImageEngine.generating.value
+    LaunchedEffect(generating) {
+        if (generating) {
+            elapsedSec = 0
+            while (ImageEngine.generating.value) { delay(1000); elapsedSec++ }
+        }
+    }
+    val pickInit = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            initPhoto = MediaStudio.loadBitmap(ctx, uri, 1024)
+            msg = if (initPhoto != null)
+                "Photo mil gayi. Face Preserve ON rakho to chehra kam badlega."
+                else "Photo load nahi hui."
+        }
+    }
+    val importImageModel = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            ModelDownloader.importFromUri(ctx, uri, { _, m -> msg = m; refresh++ },
+                ImageEngine.imageModelsDir(ctx), makeActive = false)
+        }
+    }
+
+    SectionCard("AI Image Generation", "✦", PriyamColors.Pink, PriyamColors.Violet,
+        "Realistic image • Phone ke andar • Koi cloud nahi") {
+        val modelReady = ImageEngine.modelFile(ctx) != null
         Text("Realistic photo, portrait, anime, poster, product, nature, architecture, " +
-            "logo, wallpaper — sab styles. Generation phone ke andar diffusion module se hogi " +
-            "(~2-4 GB module, Ultra Pack). Koi cloud nahi.", color = TextDim, fontSize = 12.sp)
-        Text("Sach ye hai sir: diffusion module abhi download list me ready nahi hai — " +
-            "uska runtime/model verify karke jodna baaki hai, isliye main fake image nahi dunga. " +
-            "Tab tak prompt taiyaar karo, photo edit upar wale Image Studio se karo.",
-            color = Amber, fontSize = 12.sp)
-        Text("Phone par realistic image slow banegi (quality par minutes lag sakte hain), " +
-            "phone garam hoga, charger lagakar use karna. Ek time par ek hi heavy model " +
-            "chalega — image banate time brain model unload ho jaayega. Default 512px rakha hai.",
-            color = TextDim, fontSize = 11.sp)
+            "logo, wallpaper — sab styles. Image phone ke andar banti hai, " +
+            "internet par kuch nahi jaata.",
+            color = TextDim, fontSize = 12.sp)
+        if (!modelReady) {
+            Text("Pehle image model download karo sir: DreamShaper realistic model, " +
+                "1.63 GB, Wi-Fi par download karna. Ek baar download, phir bina " +
+                "internet image banegi.",
+                color = Amber, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            if (ModelDownloader.downloading) {
+                val dlProgress by animateFloatAsState(
+                    (ModelDownloader.progressPercent.coerceAtLeast(0)) / 100f,
+                    tween(500), label = "imgDl")
+                LinearProgressIndicator(progress = { dlProgress },
+                    modifier = Modifier.fillMaxWidth().height(10.dp)
+                        .clip(RoundedCornerShape(50)),
+                    color = PriyamColors.Pink,
+                    trackColor = PriyamColors.Violet.copy(alpha = 0.25f))
+                Text(ModelDownloader.statusText, color = TextMain, fontSize = 12.sp)
+                HudButton("Download cancel karo", Modifier.fillMaxWidth(), Red) {
+                    ModelDownloader.cancel()
+                }
+            } else {
+                HudButton("Image model download karo (1.63 GB)",
+                    Modifier.fillMaxWidth(), Green) {
+                    val free = ModelManager.freeSpaceBytes(ctx)
+                    if (free in 0 until 3_000_000_000L) {
+                        msg = "Warning sir: phone me sirf ${ModelManager.fmt(free)} " +
+                            "free hai. Kam se kam 3 GB free rakho."
+                    } else {
+                        ModelDownloader.download(ctx, ImageModelCatalog.option,
+                            { _, m -> msg = m; refresh++ },
+                            ImageEngine.imageModelsDir(ctx), makeActive = false)
+                    }
+                }
+                HudButton("Phone storage se image model import karo",
+                    Modifier.fillMaxWidth(), Color(0xFF334155)) {
+                    importImageModel.launch(arrayOf("*/*"))
+                }
+            }
+        } else {
+            Text("Image model ready hai sir. Pehli image Fast mode par banao — " +
+                "andaaz hai kuch minute lagega aur phone garam hoga, charger lagakar rakho. " +
+                "Image banate time brain model band ho jaayega taaki taakat image par lage.",
+                color = Green, fontSize = 12.sp)
+            HudButton("Image model delete karo", Modifier.fillMaxWidth(), Red) {
+                ImageEngine.modelFile(ctx)?.delete()
+                msg = "Image model delete ho gaya. Storage free ho gaya sir."
+                refresh++
+            }
+        }
+
         val styles = listOf("Realistic Photo", "Portrait", "Anime", "Poster", "Product",
             "Nature", "Architecture", "Logo/Icon", "Wallpaper")
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -976,9 +772,11 @@ fun ImageGenSection() {
             }
         }
         OutlinedTextField(value = prompt, onValueChange = { prompt = it },
-            label = { Text("Image prompt (Hinglish bhi chalega)") }, modifier = Modifier.fillMaxWidth())
+            label = { Text("Image prompt (English me best banegi)") },
+            modifier = Modifier.fillMaxWidth())
         OutlinedTextField(value = negative, onValueChange = { negative = it },
-            label = { Text("Negative prompt (kya nahi chahiye)") }, modifier = Modifier.fillMaxWidth())
+            label = { Text("Negative prompt (kya nahi chahiye)") },
+            modifier = Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("Square 512", "Portrait", "Landscape").forEach { sz ->
                 HudButton(sz, Modifier.weight(1f),
@@ -991,52 +789,168 @@ fun ImageGenSection() {
                     if (quality == q) CyanDim else Color(0xFF334155)) { quality = q }
             }
         }
+        Text(when (quality) {
+            "Fast" -> "Fast: 4 chakkar, sabse jaldi, halki quality kam."
+            "Quality" -> "Quality: 8 chakkar, sabse saaf, sabse slow + garam."
+            else -> "Balanced: 6 chakkar, speed aur quality dono theek."
+        }, color = TextDim, fontSize = 11.sp)
         OutlinedTextField(value = seed, onValueChange = { seed = it },
             label = { Text("Seed (khaali = random)") }, modifier = Modifier.fillMaxWidth())
+
         Row(verticalAlignment = Alignment.CenterVertically) {
             Switch(checked = facePreserve, onCheckedChange = { facePreserve = it })
             Spacer(Modifier.width(8.dp))
-            Text("Face Preserve (apni photo edit me chehra nahi badlega)", color = TextMain, fontSize = 13.sp)
+            Text("Face Preserve (apni photo par chehra kam badle)",
+                color = TextMain, fontSize = 13.sp)
         }
-        Text("Edit strength: ${"%.2f".format(strength)}", color = TextDim, fontSize = 12.sp)
-        Slider(value = strength, onValueChange = { strength = it }, valueRange = 0.1f..0.9f)
+        if (facePreserve) {
+            HudButton(if (initPhoto == null) "Apni photo chuno (usi par image banegi)"
+                      else "Photo badlo", Modifier.fillMaxWidth(),
+                Color(0xFF334155)) { pickInit.launch("image/*") }
+            initPhoto?.let { bmp ->
+                Image(bitmap = bmp.asImageBitmap(), contentDescription = "Meri photo",
+                    modifier = Modifier.fillMaxWidth().height(160.dp)
+                        .clip(RoundedCornerShape(12.dp)))
+            }
+            Text("Edit strength: ${"%.2f".format(strength)} " +
+                "(kam = chehra zyada bachega, zyada = zyada badlav)",
+                color = TextDim, fontSize = 12.sp)
+            Slider(value = strength, onValueChange = { strength = it },
+                valueRange = 0.1f..0.9f)
+        }
+
+        if (generating) {
+            val total = ImageEngine.progressTotal.value.coerceAtLeast(1)
+            val step = ImageEngine.progressStep.value
+            val genProgress by animateFloatAsState(step.toFloat() / total,
+                tween(600), label = "genProgress")
+            LinearProgressIndicator(progress = { genProgress },
+                modifier = Modifier.fillMaxWidth().height(12.dp)
+                    .clip(RoundedCornerShape(50)),
+                color = PriyamColors.Pink,
+                trackColor = PriyamColors.Violet.copy(alpha = 0.25f))
+            Text("${ImageEngine.statusText.value} • ${elapsedSec} sec ho gaye. " +
+                "App khula rakho sir, phone garam hona normal hai.",
+                color = Cyan, fontSize = 12.sp)
+            HudButton("Roko (cancel)", Modifier.fillMaxWidth(), Red) {
+                ImageEngine.cancel()
+            }
+        }
+
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HudButton("Prompt behtar banao", Modifier.weight(1f)) {
                 val guard = ImagePromptGuard.blockedReason(prompt)
                 if (guard != null) { msg = guard }
                 else if (LocalLLM.isReady(ctx) && prompt.isNotBlank()) {
-                    msg = "Prompt bana raha hoon sir..."
-                    LocalLLM.chat(ctx, "Is image prompt ko English me detail ke saath behtar banao, " +
-                        "style $style. Sirf prompt likho: $prompt") { out ->
+                    msg = "Prompt bana rahi hoon sir..."
+                    LocalLLM.chat(ctx, "Is image prompt ko English me detail ke saath " +
+                        "behtar banao, style $style. Sirf prompt likho: $prompt") { out ->
                         enhanced = out ?: ""
-                        msg = if (out != null) "Behtar prompt ready hai." else "Prompt nahi ban paya."
+                        msg = if (out != null) "Behtar prompt ready hai."
+                              else "Prompt nahi ban paya."
                     }
                 } else {
-                    enhanced = "$prompt, $style style, highly detailed, sharp focus, " +
-                        "professional lighting, 8k quality"
-                    msg = "Template se prompt taiyaar hai sir. Model download ho to aur behtar banega."
+                    enhanced = "$prompt, ${styleSuffix(style)}"
+                    msg = "Template se prompt taiyaar hai sir."
                 }
             }
-            HudButton("Image banao", Modifier.weight(1f), Green) {
+            HudButton(if (generating) "Ban rahi hai..." else "Image banao",
+                Modifier.weight(1f), Green) {
                 val guard = ImagePromptGuard.blockedReason(prompt)
-                msg = guard ?: ("Sir, diffusion module abhi installed nahi hai, isliye image " +
-                    "abhi nahi banegi. Prompt save kar diya hai — module aate hi yehi prompt " +
-                    "chalega: style=$style, size=$size, quality=$quality" +
-                    (if (seed.isNotBlank()) ", seed=$seed" else "") + ".")
-                if (guard == null) {
-                    val history = Prefs.sp(ctx).getString("image_prompts", "") ?: ""
-                    Prefs.sp(ctx).edit().putString("image_prompts",
-                        (prompt + " | " + style + "\n" + history).take(4000)).apply()
-                    Prefs.audit(ctx, "Image Gen", "Prompt save ($style)", prompt.take(80))
+                when {
+                    guard != null -> msg = guard
+                    generating -> msg = "Ek image pehle se ban rahi hai sir."
+                    prompt.isBlank() && enhanced.isBlank() ->
+                        msg = "Sir, pehle likho kya banana hai. Example: " +
+                            "\"a village at sunset, river, mountains\""
+                    !modelReady ->
+                        msg = "Sir, pehle upar se image model download karo (1.63 GB)."
+                    else -> {
+                        val finalPrompt = enhanced.ifBlank {
+                            "$prompt, ${styleSuffix(style)}"
+                        }
+                        val (w, h) = when (size) {
+                            "Portrait" -> 512 to 768
+                            "Landscape" -> 768 to 512
+                            else -> 512 to 512
+                        }
+                        val (steps, cfg) = when (quality) {
+                            "Fast" -> 4 to 1.0f
+                            "Quality" -> 8 to 1.5f
+                            else -> 6 to 1.5f
+                        }
+                        val seedVal = seed.toLongOrNull() ?: -1L
+                        val history = Prefs.sp(ctx).getString("image_prompts", "") ?: ""
+                        Prefs.sp(ctx).edit().putString("image_prompts",
+                            (prompt + " | " + style + "\n" + history).take(4000)).apply()
+                        msg = "Image bana rahi hoon sir..."
+                        ImageEngine.generate(ctx, finalPrompt, negative, w, h,
+                            steps, cfg, seedVal,
+                            if (facePreserve) initPhoto else null, strength) { bmp, err ->
+                            if (bmp != null) {
+                                result = bmp
+                                SoundFx.success()
+                                msg = "Ho gaya sir! Image ready hai. " +
+                                    "Gallery me save karna ho to neeche button hai."
+                            } else {
+                                SoundFx.error()
+                                msg = err ?: "Sir, image nahi ban payi."
+                            }
+                        }
+                    }
                 }
             }
         }
         if (enhanced.isNotBlank()) {
-            Text("Enhanced prompt:", color = Cyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("Enhanced prompt:", color = Cyan, fontSize = 12.sp,
+                fontWeight = FontWeight.Bold)
             Text(enhanced, color = TextMain, fontSize = 12.sp)
+        }
+        result?.let { bmp ->
+            Image(bitmap = bmp.asImageBitmap(), contentDescription = "Bani hui image",
+                modifier = Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp)))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HudButton("Gallery me save karo", Modifier.weight(1f), Green) {
+                    val name = MediaStudio.saveImage(ctx, bmp)
+                    msg = if (name != null) "Save ho gayi sir: Pictures/Priyam/$name"
+                          else "Save nahi hui sir."
+                }
+                HudButton("Share karo", Modifier.weight(1f)) {
+                    try {
+                        val file = java.io.File(ctx.cacheDir, "priyam_image.jpg")
+                        file.outputStream().use {
+                            bmp.compress(Bitmap.CompressFormat.JPEG, 92, it)
+                        }
+                        val uri = androidx.core.content.FileProvider.getUriForFile(
+                            ctx, ctx.packageName + ".files", file)
+                        val intent = Intent(Intent.ACTION_SEND).apply {
+                            type = "image/jpeg"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        ctx.startActivity(Intent.createChooser(intent, "Image share karo"))
+                    } catch (e: Exception) {
+                        msg = "Share nahi hua sir: ${e.message}"
+                    }
+                }
+            }
         }
         if (msg.isNotBlank()) Text(msg, color = Cyan, fontSize = 12.sp)
     }
+}
+
+fun styleSuffix(style: String): String = when (style) {
+    "Realistic Photo" -> "realistic photo, photorealistic, highly detailed, sharp focus, professional lighting, 8k"
+    "Portrait" -> "portrait photo, detailed face, soft studio lighting, photorealistic, sharp focus"
+    "Anime" -> "anime style, vibrant colors, clean line art, detailed"
+    "Poster" -> "movie poster style, dramatic composition, bold colors, highly detailed"
+    "Product" -> "product photography, studio lighting, clean background, commercial photo, sharp"
+    "Nature" -> "nature photography, golden hour, vivid colors, highly detailed landscape"
+    "Architecture" -> "architecture photography, modern building, dramatic sky, highly detailed"
+    "Logo/Icon" -> "minimal logo design, flat vector, clean, centered, plain background"
+    "Wallpaper" -> "phone wallpaper, stunning, vibrant, highly detailed, vertical composition"
+    else -> "highly detailed, sharp focus, professional lighting"
 }
 
 

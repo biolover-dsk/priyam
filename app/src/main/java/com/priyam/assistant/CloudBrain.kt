@@ -158,6 +158,59 @@ object CloudBrain {
         }
     }
 
+    /** Photo ke saath sawal (sirf jab user ne apni Cloud API set ki ho). */
+    fun chatWithImage(prompt: String, jpegBytes: ByteArray,
+                      callback: (String?, String?) -> Unit) {
+        val key = loadKey()
+        if (key.isBlank()) { callback(null, "Key nahi daali hai"); return }
+        Thread {
+            try {
+                val b64 = Base64.encodeToString(jpegBytes, Base64.NO_WRAP)
+                val result = if (provider == "Gemini") {
+                    val url = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$key"
+                    val parts = JSONArray()
+                        .put(JSONObject().put("text", prompt))
+                        .put(JSONObject().put("inline_data", JSONObject()
+                            .put("mime_type", "image/jpeg").put("data", b64)))
+                    val body = JSONObject().put("contents",
+                        JSONArray().put(JSONObject().put("parts", parts)))
+                    val req = Request.Builder().url(url)
+                        .post(body.toString().toRequestBody("application/json".toMediaType()))
+                        .build()
+                    client.newCall(req).execute().use { resp ->
+                        val raw = resp.body?.string() ?: throw Exception("Khali jawab")
+                        if (!resp.isSuccessful) throw Exception("HTTP ${resp.code}")
+                        JSONObject(raw).getJSONArray("candidates").getJSONObject(0)
+                            .getJSONObject("content").getJSONArray("parts")
+                            .getJSONObject(0).getString("text").trim()
+                    }
+                } else {
+                    val base = if (provider == "OpenAI") "https://api.openai.com/v1" else baseUrl
+                    val content = JSONArray()
+                        .put(JSONObject().put("type", "text").put("text", prompt))
+                        .put(JSONObject().put("type", "image_url").put("image_url",
+                            JSONObject().put("url", "data:image/jpeg;base64,$b64")))
+                    val body = JSONObject().put("model", model)
+                        .put("messages", JSONArray().put(
+                            JSONObject().put("role", "user").put("content", content)))
+                    val req = Request.Builder().url("$base/chat/completions")
+                        .header("Authorization", "Bearer $key")
+                        .post(body.toString().toRequestBody("application/json".toMediaType()))
+                        .build()
+                    client.newCall(req).execute().use { resp ->
+                        val raw = resp.body?.string() ?: throw Exception("Khali jawab")
+                        if (!resp.isSuccessful) throw Exception("HTTP ${resp.code}")
+                        JSONObject(raw).getJSONArray("choices").getJSONObject(0)
+                            .getJSONObject("message").getString("content").trim()
+                    }
+                }
+                post { callback(result, null) }
+            } catch (e: Exception) {
+                post { callback(null, e.message ?: "Cloud vision error") }
+            }
+        }.start()
+    }
+
     fun testConnection(callback: (Boolean, String) -> Unit) {
         chat("Sirf OK bolo.", "OK bolo") { result, error ->
             if (result != null) callback(true, "Connection chal gaya sir ($provider / $model).")
